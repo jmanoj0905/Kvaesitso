@@ -319,13 +319,14 @@ fun SearchColumn(
             if (browseAllApps) {
                 AppBrowser(
                     pager = browsePager,
+                    reverse = reverse,
                     onHeaderScroll = onBrowserScroll,
                     categoriesState = state,
                     alphabeticalState = alphabeticalState,
                     padding = paddingValues,
                     userScrollEnabled = userScrollEnabled,
                     header = {
-                        favoritesContent(false)
+                        favoritesContent(reverse)
                         if (visibleProfiles.size > 1) {
                             AppProfileControls(
                                 profiles = visibleProfiles,
