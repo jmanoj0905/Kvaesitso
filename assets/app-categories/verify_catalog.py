@@ -14,7 +14,7 @@ assert obj["version"] == 1
 assert isinstance(obj["categories"], dict) and len(obj["categories"]) <= 50_000
 allowed = {
     "SOCIAL", "GAMES", "ENTERTAINMENT", "CREATIVITY", "PRODUCTIVITY", "FINANCE",
-    "SHOPPING", "TRAVEL_MAPS", "NEWS", "UTILITIES",
+    "SHOPPING", "TRAVEL_MAPS", "NEWS", "UTILITIES", "HEALTH_FITNESS", "EDUCATION", "DEVELOPER_TOOLS",
 }
 pattern = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+\Z")
 for package, category in obj["categories"].items():

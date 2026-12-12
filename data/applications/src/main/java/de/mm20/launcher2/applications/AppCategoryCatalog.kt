@@ -25,7 +25,7 @@ import java.util.zip.GZIPInputStream
 
 enum class AppCategory {
     SOCIAL, GAMES, ENTERTAINMENT, CREATIVITY, PRODUCTIVITY, FINANCE, SHOPPING,
-    TRAVEL_MAPS, NEWS, UTILITIES, OTHER
+    TRAVEL_MAPS, NEWS, UTILITIES, HEALTH_FITNESS, EDUCATION, DEVELOPER_TOOLS, OTHER
 }
 
 /** Shared local package-to-category catalog. Refreshes never include installed app information. */
@@ -47,7 +47,7 @@ class AppCategoryCatalog(private val context: Context) {
                 }
             }.getOrNull().orEmpty()
             val cached = loadCachedCatalog()
-            mutableCategories.value = bundled + cached.orEmpty()
+            mutableCategories.value = cached.orEmpty() + bundled
             if (cached == null) prefs.edit().remove(KEY_ETAG).remove(KEY_ETAG_URL).commit()
             cacheLoaded.complete(Unit)
         }
@@ -100,7 +100,7 @@ class AppCategoryCatalog(private val context: Context) {
             val temp = File(cacheFile.parentFile, cacheFile.name + ".tmp")
             temp.writeBytes(bytes)
             Files.move(temp.toPath(), cacheFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            mutableCategories.value = bundled + parsed
+            mutableCategories.value = parsed + bundled
             prefs.edit()
                 .putString(KEY_ETAG, activeConnection.getHeaderField("ETag"))
                 .putString(KEY_ETAG_URL, activeConnection.url.catalogResource())

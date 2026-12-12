@@ -2,7 +2,7 @@
 
 [app-category-catalog.json](../../data/applications/src/main/assets/app-category-catalog.json) is the editable source and `catalog.json.gz` is the byte-for-byte reproducible hosted payload.
 
-The Android build bundles this file for offline use. A downloaded catalog takes priority for matching IDs.
+The Android build bundles this file for offline use. Manual choices take priority. Downloaded entries extend the bundled list. Bundled entries win on conflicts so an older hosted list cannot undo a category change in the APK.
 For apps missing from both catalogs, the launcher checks Android metadata, then checks a short list of
 exact package endings for preinstalled tools. The launcher never sends installed package names.
 

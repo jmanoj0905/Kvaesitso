@@ -31,6 +31,15 @@ class AppCategoryCatalogTest {
         assertEquals(AppCategory.SOCIAL, AppCategoryCatalog.classifyPackage(id, metadata, true, emptyMap()))
     }
 
+    @Test fun extendedCategoriesAreValidCatalogTargets() {
+        val parsed = AppCategoryCatalog.parseCatalog(
+            """{"version":1,"categories":{"com.hevy":"HEALTH_FITNESS","pes.pesu":"EDUCATION","com.termux":"DEVELOPER_TOOLS"}}"""
+        )
+        assertEquals(AppCategory.HEALTH_FITNESS, parsed?.get("com.hevy"))
+        assertEquals(AppCategory.EDUCATION, parsed?.get("pes.pesu"))
+        assertEquals(AppCategory.DEVELOPER_TOOLS, parsed?.get("com.termux"))
+    }
+
     @Test fun parsesValidCatalogAndStableCategoryIds() {
         val parsed = AppCategoryCatalog.parseCatalog(
             """{"version":1,"categories":{"org.example.app":"SOCIAL","com.example.game":"GAMES"}}"""
