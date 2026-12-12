@@ -21,7 +21,6 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.size.Scale
 import de.mm20.launcher2.crashreporter.CrashReporter
-import de.mm20.launcher2.notifications.Notification
 import de.mm20.launcher2.notifications.NotificationRepository
 import de.mm20.launcher2.preferences.media.MediaSettings
 import kotlinx.coroutines.CoroutineScope
@@ -100,22 +99,19 @@ internal class MusicServiceImpl(
             field = value
         }
 
-    private val currentMediaController: SharedFlow<MediaController?> =
-        combine(
-            notificationRepository.notifications,
-            settings,
-        ) { notifications, settings ->
-            withContext(Dispatchers.Default) {
-                val musicApps = getEnabledPlayerPackages(
-                    settings.allowList,
-                    settings.denyList,
-                )
-                val sbn: Notification? = notifications.filter {
-                    it.mediaSessionToken != null && musicApps.contains(it.packageName)
-                }.maxByOrNull { it.postTime }
+    // PackageManager queries are only needed when the ordered media sessions or
+    // player filters change. Ordinary notifications and metadata edits do neither.
+    private val mediaSessions = notificationRepository.notifications.map { notifications ->
+        notifications.filter { it.mediaSessionToken != null }
+            .sortedByDescending { it.postTime }
+            .map { it.packageName to it.mediaSessionToken }
+    }.distinctUntilChanged()
 
-                return@withContext sbn?.mediaSessionToken
-            }
+    private val currentMediaController: SharedFlow<MediaController?> =
+        combine(mediaSessions, settings.distinctUntilChanged()) { sessions, filters ->
+            if (sessions.isEmpty()) return@combine null
+            val musicApps = getEnabledPlayerPackages(filters.allowList, filters.denyList)
+            sessions.firstOrNull { it.first in musicApps }?.second
         }
             .distinctUntilChanged()
             .map { token ->
@@ -187,41 +183,34 @@ internal class MusicServiceImpl(
         }
     }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
 
-    private var lastPosition: Long? = null
-        get() {
-            if (field == null) {
-                field = preferences.getLong(PREFS_KEY_POSITION, -1).takeIf { it >= 0 }
-            }
-            return field
-        }
-        set(value) {
-            preferences.edit {
-                putLong(PREFS_KEY_POSITION, value ?: -1)
-            }
-            field = value
-        }
-
     override val position: SharedFlow<Long?> = channelFlow {
-        currentState.collectLatest { state ->
-            if (state == null || state.state != android.media.session.PlaybackState.STATE_PLAYING) {
-                send(lastPosition)
-                return@collectLatest
+        val progress = PlaybackProgress(preferences.getLong(PREFS_KEY_POSITION, -1)) { position ->
+            preferences.edit { putLong(PREFS_KEY_POSITION, position) }
+        }
+        try {
+            currentState.collectLatest { state ->
+                if (state == null || state.state != android.media.session.PlaybackState.STATE_PLAYING) {
+                    progress.flush()
+                    send(progress.position)
+                    return@collectLatest
+                }
+                if (state.position < 0 || state.lastPositionUpdateTime == 0L) {
+                    progress.update(null, SystemClock.elapsedRealtime())
+                    send(null)
+                    return@collectLatest
+                }
+                while (isActive) {
+                    val now = SystemClock.elapsedRealtime()
+                    val position = state.position + (now - state.lastPositionUpdateTime)
+                    progress.update(position, now)
+                    send(position)
+                    delay(1000)
+                }
             }
-            if (state.position < 0 || state.lastPositionUpdateTime == 0L) {
-                send(null)
-                lastPosition = null
-                return@collectLatest
-            }
-            while (isActive) {
-                val offset = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
-                val position = state.position + offset
-                lastPosition = position
-                send(position)
-                delay(1000)
-            }
+        } finally {
+            progress.flush()
         }
     }.shareIn(scope, SharingStarted.WhileSubscribed(), 1)
-
 
     private var lastTitle: String? = null
         get() {

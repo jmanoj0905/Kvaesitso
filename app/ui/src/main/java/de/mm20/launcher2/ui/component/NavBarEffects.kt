@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import android.util.Log
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
@@ -14,11 +13,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.android.awaitFrame
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -27,67 +27,59 @@ fun NavBarEffects(
 ) {
     val context = LocalContext.current
 
-    var intensity by remember { mutableStateOf(0) }
-    val scope = rememberCoroutineScope()
+    val owner = LocalLifecycleOwner.current
+    var battery by remember { mutableStateOf<Intent?>(null) }
+    var intensity by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(null) {
-
-        suspend fun update(intent: Intent?, retryOnZeroCurrent: Boolean = false) {
-            if (intent == null) return
-            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-            val charging =
-                status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-            if (charging) {
-                val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-                val current = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-                if (current <= 0) {
-                    intensity = 5
-                    //Workaround for delayed current updates
-                    if (retryOnZeroCurrent) {
-                        delay(1000)
-                        update(intent)
-                    }
-                    return
-                }
-                intensity = (current / 100000f).roundToInt().takeIf { it > 0 } ?: 1
-            } else {
-                intensity = 0
-            }
-        }
-
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                scope.launch {
-                    update(intent, false)
+    LaunchedEffect(context, owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    battery = intent
                 }
             }
+            context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            try {
+                awaitCancellation()
+            } finally {
+                context.unregisterReceiver(receiver)
+                battery = null
+            }
         }
+    }
 
-        val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-
-        val intent = context.registerReceiver(receiver, intentFilter)
-        scope.launch {
-            update(intent, true)
+    // Cancel the delayed current check immediately if the charger is disconnected.
+    LaunchedEffect(battery) {
+        val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        if (!plugged || !charging) {
+            intensity = 0
+            return@LaunchedEffect
         }
-
-        onDispose {
-            context.unregisterReceiver(receiver)
+        val manager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        var current = manager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        if (current <= 0) {
+            intensity = 5
+            delay(1000)
+            current = manager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         }
+        intensity = if (current > 0) (current / 100000f).roundToInt().coerceAtLeast(1) else 5
     }
 
     var bubbles by remember { mutableStateOf(arrayOf<Bubble>()) }
 
     val dp = LocalDensity.current.density
 
-    LaunchedEffect(intensity) {
-        bubbles = Array(intensity) {
-            FloatArray(6) { 0f }
-        }
+    LaunchedEffect(intensity, dp) {
+        bubbles = Array(intensity) { FloatArray(6) }
         if (intensity == 0) return@LaunchedEffect
+        // Alternate two buffers instead of allocating an array per bubble every frame.
+        var newBubbles = Array(intensity) { FloatArray(6) }
         while (isActive) {
-            val newBubbles = Array(intensity) { FloatArray(6) { 0f } }
             withInfiniteAnimationFrameMillis {}
-            for (i in 0 until intensity) {
+            for (i in newBubbles.indices) {
                 val bubble = newBubbles[i]
                 val oldBubble = bubbles[i]
                 if (oldBubble.lifetime <= 0f) {
@@ -106,7 +98,9 @@ fun NavBarEffects(
                     bubble.radius = oldBubble.radius
                 }
             }
+            val previous = bubbles
             bubbles = newBubbles
+            newBubbles = previous
         }
     }
 

@@ -36,6 +36,7 @@ internal class BadgeServiceImpl(
 ) : BadgeService, KoinComponent {
 
     private val scope = CoroutineScope(Job() + Dispatchers.Default)
+    private val notificationBadges by lazy { NotificationBadgeProvider(scope) }
     private val badgeProviders = MutableStateFlow<List<BadgeProvider>>(emptyList())
 
     init {
@@ -45,7 +46,7 @@ internal class BadgeServiceImpl(
                 providers += ProfileBadgeProvider()
                 providers += HiddenItemBadgeProvider()
                 if (it.notifications) {
-                    providers += NotificationBadgeProvider()
+                    providers += notificationBadges
                 }
                 if (it.cloudFiles) {
                     providers += CloudBadgeProvider(context)

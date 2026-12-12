@@ -1,47 +1,45 @@
 package de.mm20.launcher2.badges.providers
 
-import android.util.Log
 import de.mm20.launcher2.badges.Badge
-import de.mm20.launcher2.badges.MutableBadge
 import de.mm20.launcher2.notifications.NotificationRepository
 import de.mm20.launcher2.search.Application
 import de.mm20.launcher2.search.Searchable
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
+import org.koin.core.component.get
 
-class NotificationBadgeProvider : BadgeProvider, KoinComponent {
-    private val notificationRepository: NotificationRepository by inject()
+internal class NotificationBadgeProvider(scope: CoroutineScope) : BadgeProvider, KoinComponent {
+    // Scan each notification batch once for all visible apps, including duplicate
+    // icons in Favorites and the app browser.
+    private val badges = get<NotificationRepository>().notifications.map { notifications ->
+        notifications.asSequence().filter { it.canShowBadge }.groupBy { it.packageName }
+            .mapValues { (_, items) ->
+                var count = 0
+                var progressSum = 0.0
+                var progressCount = 0
+                for (item in items) {
+                    if (!item.isGroupSummary) count += item.number
+                    val progress = item.progress ?: continue
+                    val max = item.progressMax ?: continue
+                    progressSum += progress.toFloat() / max
+                    progressCount++
+                }
+                Badge(
+                    number = count,
+                    progress = if (progressCount > 0) progressSum.toFloat() / progressCount else null,
+                )
+            }
+    }.distinctUntilChanged().shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), 1)
 
     override fun getBadge(searchable: Searchable): Flow<Badge?> {
         if (searchable !is Application) return flowOf(null)
-
         val packageName = searchable.componentName.packageName
-        return notificationRepository.notifications.map {
-            it.filter { it.packageName == packageName && it.canShowBadge }
-        }.map {
-            if (it.isEmpty()) {
-                return@map null
-            } else {
-                val badge = MutableBadge(
-                    number = it.sumOf {
-                        if (it.canShowBadge && !it.isGroupSummary) it.number
-                        else 0
-                    },
-                    progress = it.mapNotNull {
-                        val progress = it.progress ?: return@mapNotNull null
-                        val progressMax = it.progressMax ?: return@mapNotNull null
-                        return@mapNotNull progress.toFloat() / progressMax.toFloat()
-                    }
-                        .takeIf { it.isNotEmpty() }
-                        ?.let {
-                            it.sumOf { it.toDouble() }.toFloat() / it.size
-                        }
-                )
-                return@map badge
-            }
-        }
+        return badges.map { it[packageName] }.distinctUntilChanged()
     }
 }

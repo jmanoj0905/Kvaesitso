@@ -77,6 +77,7 @@ import de.mm20.launcher2.icons.VectorLayer
 import de.mm20.launcher2.ktx.drawWithColorFilter
 import de.mm20.launcher2.preferences.IconShape
 import de.mm20.launcher2.ui.base.LocalTime
+import de.mm20.launcher2.ui.base.currentTimeWithSeconds
 import de.mm20.launcher2.ui.ktx.toPixels
 import de.mm20.launcher2.ui.locals.LocalDarkTheme
 import de.mm20.launcher2.ui.locals.LocalGridSettings
@@ -267,7 +268,9 @@ private fun ClockLayer(
     tintColor: Color?,
     modifier: Modifier = Modifier,
 ) {
-    val time = Instant.ofEpochMilli(LocalTime.current).atZone(ZoneId.systemDefault())
+    val hasSeconds = sublayers.any { it.role == ClockSublayerRole.Second }
+    val timestamp = if (hasSeconds) currentTimeWithSeconds() else LocalTime.current
+    val time = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
 
     val second = time.second
     val minute = time.minute

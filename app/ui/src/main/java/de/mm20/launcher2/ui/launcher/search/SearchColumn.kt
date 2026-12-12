@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.mm20.launcher2.applications.AppCategory
@@ -59,6 +60,7 @@ import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryReorderDialog
 import de.mm20.launcher2.ui.launcher.search.apps.AppProfileControls
 import de.mm20.launcher2.ui.launcher.search.apps.AppResults
 import de.mm20.launcher2.ui.launcher.search.apps.BrowseTabs
+import de.mm20.launcher2.ui.launcher.search.apps.categoryPreview
 import de.mm20.launcher2.ui.launcher.search.apps.orderedAppCategories
 import de.mm20.launcher2.ui.launcher.search.apps.sortApps
 import de.mm20.launcher2.ui.launcher.search.calculator.CalculatorResults
@@ -193,15 +195,14 @@ fun SearchColumn(
     }
     val isSelectedProfileLocked = selectedProfile?.let { profileStates[it.type]?.locked } == true
     val categoryApps = if (browseAllApps && !isSelectedProfileLocked) shownApps.toList() else emptyList()
-    val appKeysForPreviews = if (categorySettings.sort == CategoryPreviewSort.MOST_USED) {
-        categoryApps.map { it.key }
-    } else {
-        emptyList()
+    val appKeysForPreviews = remember(categoryApps, categorySettings.sort) {
+        if (categorySettings.sort == CategoryPreviewSort.MOST_USED) categoryApps.map { it.key }
+        else emptyList()
     }
     val categoryLaunchCountsFlow = remember(savedSearchables, appKeysForPreviews) {
         if (appKeysForPreviews.isEmpty()) flowOf(emptyMap()) else savedSearchables.getLaunchCounts(appKeysForPreviews)
     }
-    val categoryLaunchCounts by key(appKeysForPreviews) { categoryLaunchCountsFlow.collectAsState(emptyMap()) }
+    val categoryLaunchCounts by key(appKeysForPreviews) { categoryLaunchCountsFlow.collectAsStateWithLifecycle(emptyMap()) }
     val orderedCategories = remember(categorySettings.order) {
         orderedAppCategories(categorySettings.order)
     }
@@ -212,7 +213,11 @@ fun SearchColumn(
     val cards = remember(appsByCategory, orderedCategories, categoryLaunchCounts) {
         orderedCategories.mapNotNull { category ->
             val categoryItems = appsByCategory[category] ?: return@mapNotNull null
-            AppCategoryCardData(category, categoryItems.sortedByDescending { categoryLaunchCounts[it.key] ?: 0 })
+            AppCategoryCardData(
+                category = category,
+                preview = categoryItems.categoryPreview(categoryLaunchCounts) { it.key },
+                hasMore = categoryItems.size > 4,
+            )
         }
     }
     val categoryColumns = categorySettings.columns.coerceAtMost(

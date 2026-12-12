@@ -59,6 +59,7 @@ import de.mm20.launcher2.preferences.ClockWidgetStyle
 import de.mm20.launcher2.preferences.ui.ClockWidgetSettings
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.base.LocalTime
+import de.mm20.launcher2.ui.base.currentTimeWithSeconds
 import de.mm20.launcher2.ui.component.Banner
 import de.mm20.launcher2.ui.component.DismissableBottomSheet
 import de.mm20.launcher2.ui.component.preferences.Preference
@@ -248,6 +249,14 @@ fun ClockWidget(
     }
 }
 
+internal fun needsSecondTicks(style: ClockWidgetStyle?, compact: Boolean, showSeconds: Boolean): Boolean =
+    when (style) {
+        // The segment separator blinks and the analog hands move between minutes.
+        ClockWidgetStyle.Segment, is ClockWidgetStyle.Analog, ClockWidgetStyle.Orbit -> true
+        is ClockWidgetStyle.Digital1, ClockWidgetStyle.Digital2, ClockWidgetStyle.Binary -> showSeconds && !compact
+        ClockWidgetStyle.Empty, is ClockWidgetStyle.Custom, null -> false
+    }
+
 /**
  * @param darkColors: use dark content color / suited for light backgrounds
  */
@@ -257,15 +266,15 @@ fun Clock(
     compact: Boolean,
     darkColors: Boolean = false
 ) {
-    val time = LocalTime.current
     val timeFormat = LocalTimeFormat.current
     val context = LocalContext.current
     val clockSettings: ClockWidgetSettings = koinInject()
-    val showSeconds by clockSettings.showSeconds.collectAsState(initial = false)
-    val monospaced by clockSettings.monospaced.collectAsState(initial = false)
-    val useThemeColor by clockSettings.useThemeColor.collectAsState(initial = false)
+    val showSeconds by remember(clockSettings) { clockSettings.showSeconds }.collectAsStateWithLifecycle(false)
+    val monospaced by remember(clockSettings) { clockSettings.monospaced }.collectAsStateWithLifecycle(false)
+    val useThemeColor by remember(clockSettings) { clockSettings.useThemeColor }.collectAsStateWithLifecycle(false)
 
 
+    val time = if (needsSecondTicks(style, compact, showSeconds)) currentTimeWithSeconds() else LocalTime.current
     val isTwentyFourHours = timeFormat.isTwentyFourHours(context)
 
     when (style) {

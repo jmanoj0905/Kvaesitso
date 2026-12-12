@@ -102,7 +102,7 @@ import de.mm20.launcher2.search.location.OpeningSchedule
 import de.mm20.launcher2.search.location.PaymentMethod
 import de.mm20.launcher2.search.location.isNotEmpty
 import de.mm20.launcher2.ui.R
-import de.mm20.launcher2.ui.base.LocalTime
+import de.mm20.launcher2.ui.base.currentTimeWithSeconds
 import de.mm20.launcher2.ui.component.DefaultToolbarAction
 import de.mm20.launcher2.ui.component.MarqueeText
 import de.mm20.launcher2.ui.component.RatingBar
@@ -605,7 +605,7 @@ private fun Departures(
 ) {
     val context = LocalContext.current
 
-    val nextDeparture = key(LocalTime.current) {
+    val nextDeparture = key(currentTimeWithSeconds()) {
         departures.firstOrNull {
             it.time.plus(it.delay ?: Duration.ZERO).isAfter(ZonedDateTime.now())
         }
@@ -648,7 +648,7 @@ private fun Departures(
                         }
 
                         Text(
-                            text = key(LocalTime.current) {
+                            text = key(currentTimeWithSeconds()) {
                                 departureInMinutes(context, nextDeparture)
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -1238,7 +1238,7 @@ fun DepartureRow(
         ) {
             Text(
                 text = if (minutesInsteadOfTime) {
-                    key(LocalTime.current) { departureInMinutes(context, departure) }
+                    key(currentTimeWithSeconds()) { departureInMinutes(context, departure) }
                 } else {
                     departure.time.format(
                         DateTimeFormatter.ofPattern(

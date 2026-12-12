@@ -49,7 +49,32 @@ import de.mm20.launcher2.ui.component.LauncherCard
 import de.mm20.launcher2.ui.launcher.search.common.grid.GridItem
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 
-data class AppCategoryCardData(val category: AppCategory, val apps: List<Application>)
+data class AppCategoryCardData(
+    val category: AppCategory,
+    val preview: List<Application>,
+    val hasMore: Boolean,
+)
+
+// The input is already alphabetical. Keep that order for ties and only rank the
+// few icons that fit on a card. The full sheet continues to use the original list.
+internal inline fun <T> List<T>.categoryPreview(counts: Map<String, Int>, key: (T) -> String): List<T> {
+    val limit = if (size > 4) 3 else 4
+    if (counts.isEmpty()) return take(limit)
+
+    val top = ArrayList<T>(limit)
+    val scores = IntArray(limit)
+    for (app in this) {
+        val score = counts[key(app)] ?: 0
+        var index = top.size
+        while (index > 0 && scores[index - 1] < score) index--
+        if (index == limit) continue
+        if (top.size == limit) top.removeAt(limit - 1)
+        for (i in top.size downTo index + 1) scores[i] = scores[i - 1]
+        top.add(index, app)
+        scores[index] = score
+    }
+    return top
+}
 
 fun LazyListScope.AppCategoryCards(
     cards: List<AppCategoryCardData>,
@@ -102,8 +127,6 @@ private fun CategoryCard(
         CategoryDisplaySize.MEDIUM -> 12.dp
         CategoryDisplaySize.LARGE -> 16.dp
     }
-    val hasMore = card.apps.size > 4
-    val preview = card.apps.take(if (hasMore) 3 else 4)
     val openCategory = { onOpenCategory(card.category) }
 
     LauncherCard(
@@ -143,7 +166,7 @@ private fun CategoryCard(
                                 repeat(2) { column ->
                                     val index = row * 2 + column
                                     Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.TopStart) {
-                                        val app = preview.getOrNull(index)
+                                        val app = card.preview.getOrNull(index)
                                         if (app != null) {
                                             GridItem(
                                                 modifier = Modifier.width(itemWidth),
@@ -154,7 +177,7 @@ private fun CategoryCard(
                                                 horizontalAlignment = Alignment.Start,
                                                 compact = true,
                                             )
-                                        } else if (hasMore && index == 3) {
+                                        } else if (card.hasMore && index == 3) {
                                             IconButton(
                                                 modifier = Modifier.size(minOf(48.dp, cellWidth, cellHeight)),
                                                 onClick = openCategory,

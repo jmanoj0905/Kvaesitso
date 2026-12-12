@@ -155,7 +155,7 @@ class AppCategoryCatalog(private val context: Context) {
                 val output = LinkedHashMap<String, AppCategory>()
                 for ((packageName, categoryName) in payload.categories) {
                     if (!PACKAGE_PATTERN.matches(packageName)) return null
-                    val category = AppCategory.values().firstOrNull { it.name == categoryName } ?: return null
+                    val category = categoriesByName[categoryName] ?: return null
                     if (category == AppCategory.OTHER) return null
                     output[packageName] = category
                 }
@@ -175,6 +175,7 @@ class AppCategoryCatalog(private val context: Context) {
             else -> null
         }
 
+        private val categoriesByName = AppCategory.entries.associateBy { it.name }
         private val PACKAGE_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
         private val CatalogJson = KotlinJson { ignoreUnknownKeys = false }
         private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
