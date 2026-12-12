@@ -1,6 +1,10 @@
 # App category seed catalog
 
-`catalog.json` is the editable source and `catalog.json.gz` is the byte-for-byte reproducible hosted payload.
+[app-category-catalog.json](../../data/applications/src/main/assets/app-category-catalog.json) is the editable source and `catalog.json.gz` is the byte-for-byte reproducible hosted payload.
+
+The Android build bundles this file for offline use. A downloaded catalog takes priority for matching IDs.
+For apps missing from both catalogs, the launcher checks Android metadata, then checks a short list of
+exact package endings for preinstalled tools. The launcher never sends installed package names.
 
 The initial mapping is a small hand-curated seed for well-known Android package IDs. Entries were selected from public app identity knowledge and package IDs exposed by app publishers; this is not a scraped Play Store dataset. Package IDs and category assignments are factual identifiers, with no app labels, user data, or profile information. Review additions individually and remove entries whose mapping is uncertain. The catalog schema is `{"version":1,"categories":{"package.id":"CATEGORY"}}`; category IDs are the stable `AppCategory` enum names.
 

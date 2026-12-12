@@ -36,19 +36,30 @@ class AppCategoryCatalog(private val context: Context) {
     private val cacheFile = File(context.filesDir, "app-category-catalog.json")
     private val mutableCategories = MutableStateFlow<Map<String, AppCategory>>(emptyMap())
     val categories: StateFlow<Map<String, AppCategory>> = mutableCategories.asStateFlow()
+    private var bundled = emptyMap<String, AppCategory>()
     private var refreshScheduled = false
 
     init {
         scope.launch {
+            bundled = runCatching {
+                context.assets.open("app-category-catalog.json").bufferedReader().use {
+                    parseCatalog(it.readText())
+                }
+            }.getOrNull().orEmpty()
             val cached = loadCachedCatalog()
-            mutableCategories.value = cached.orEmpty()
+            mutableCategories.value = bundled + cached.orEmpty()
             if (cached == null) prefs.edit().remove(KEY_ETAG).remove(KEY_ETAG_URL).commit()
             cacheLoaded.complete(Unit)
         }
     }
 
     fun classify(app: Application, catalog: Map<String, AppCategory>): AppCategory =
-        catalog[app.componentName.packageName] ?: fromAndroidCategory(app.androidCategory) ?: AppCategory.OTHER
+        classifyPackage(
+            app.componentName.packageName,
+            app.androidCategory,
+            (app as? LauncherApp)?.isSystemApp == true,
+            catalog,
+        )
 
     /** Schedules a throttled refresh; safe to call whenever the app browser is opened. */
     fun refreshIfStale() {
@@ -89,7 +100,7 @@ class AppCategoryCatalog(private val context: Context) {
             val temp = File(cacheFile.parentFile, cacheFile.name + ".tmp")
             temp.writeBytes(bytes)
             Files.move(temp.toPath(), cacheFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            mutableCategories.value = parsed
+            mutableCategories.value = bundled + parsed
             prefs.edit()
                 .putString(KEY_ETAG, activeConnection.getHeaderField("ETag"))
                 .putString(KEY_ETAG_URL, activeConnection.url.catalogResource())
@@ -161,6 +172,26 @@ class AppCategoryCatalog(private val context: Context) {
                 }
                 output
             } catch (_: Exception) { null }
+        }
+
+        internal fun classifyPackage(
+            packageName: String,
+            androidCategory: Int?,
+            isSystemApp: Boolean,
+            catalog: Map<String, AppCategory>,
+        ): AppCategory {
+            catalog[packageName]?.let { return it }
+            fromAndroidCategory(androidCategory)?.let { return it }
+            // OEMs use different package prefixes for the same built-in tools.
+            if (!isSystemApp) return AppCategory.OTHER
+            return when (packageName.substringAfterLast('.').lowercase()) {
+                "calculator", "calculator2", "clock", "deskclock", "alarmclock", "compass",
+                "documentsui", "filemanager", "myfiles", "files", "phonemanager", "safecenter",
+                "settings", "irremote", "soundrecorder", "recorder" -> AppCategory.UTILITIES
+                "camera", "camera2", "gallery", "gallery3d", "photos" -> AppCategory.CREATIVITY
+                "notes", "note", "notepad", "calendar" -> AppCategory.PRODUCTIVITY
+                else -> AppCategory.OTHER
+            }
         }
 
         private fun fromAndroidCategory(category: Int?): AppCategory? = when (category) {

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).parent
-raw = (root / "catalog.json").read_bytes()
+raw = (root.parents[1] / "data/applications/src/main/assets/app-category-catalog.json").read_bytes()
 obj = json.loads(raw)
 assert obj["version"] == 1
 assert isinstance(obj["categories"], dict) and len(obj["categories"]) <= 50_000

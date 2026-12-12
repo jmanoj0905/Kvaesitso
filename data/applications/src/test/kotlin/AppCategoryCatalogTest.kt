@@ -10,6 +10,27 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
 
 class AppCategoryCatalogTest {
+    @Test fun systemFallbackRequiresAnExactPackageSegmentAndSystemFlag() {
+        fun category(id: String, system: Boolean = true) =
+            AppCategoryCatalog.classifyPackage(id, -1, system, emptyMap())
+
+        assertEquals(AppCategory.UTILITIES, category("com.android.deskclock"))
+        assertEquals(AppCategory.UTILITIES, category("com.vendor.filemanager"))
+        assertEquals(AppCategory.CREATIVITY, category("com.vendor.camera"))
+        assertEquals(AppCategory.PRODUCTIVITY, category("com.vendor.notes"))
+        assertEquals(AppCategory.OTHER, category("com.example.camera", system = false))
+        assertEquals(AppCategory.OTHER, category("com.vendor.camerastore"))
+        assertEquals(AppCategory.OTHER, category("com.vendor.camera.plugin"))
+    }
+
+    @Test fun catalogAndAndroidMetadataTakePriorityOverSystemFallback() {
+        val id = "com.vendor.photos"
+        val metadata = android.content.pm.ApplicationInfo.CATEGORY_SOCIAL
+        val catalog = mapOf(id to AppCategory.PRODUCTIVITY)
+        assertEquals(AppCategory.PRODUCTIVITY, AppCategoryCatalog.classifyPackage(id, metadata, true, catalog))
+        assertEquals(AppCategory.SOCIAL, AppCategoryCatalog.classifyPackage(id, metadata, true, emptyMap()))
+    }
+
     @Test fun parsesValidCatalogAndStableCategoryIds() {
         val parsed = AppCategoryCatalog.parseCatalog(
             """{"version":1,"categories":{"org.example.app":"SOCIAL","com.example.game":"GAMES"}}"""
