@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import de.mm20.launcher2.applications.AppRepository
 import de.mm20.launcher2.data.customattrs.CustomIcon
 import de.mm20.launcher2.icons.IconService
 import de.mm20.launcher2.icons.LauncherIcon
@@ -30,7 +29,6 @@ class EditTagSheetVM : ViewModel(), KoinComponent {
     private val tagService: TagsService by inject()
     private val searchService: SearchService by inject()
     private val iconService: IconService by inject()
-    private val appRepository: AppRepository by inject()
 
     private var oldTagName by mutableStateOf<String?>(null)
     private var allTags by mutableStateOf(emptySet<String>())
@@ -44,7 +42,6 @@ class EditTagSheetVM : ViewModel(), KoinComponent {
     var wasOnLastPage by mutableStateOf(false)
 
     var taggedItems by mutableStateOf(emptyList<SavableSearchable>())
-    var taggableApps by mutableStateOf(emptyList<TaggableItem>())
     var taggableOther by mutableStateOf(emptyList<TaggableItem>())
 
     val tagNameExists by derivedStateOf {
@@ -68,13 +65,10 @@ class EditTagSheetVM : ViewModel(), KoinComponent {
                 else null
             }
 
-            val apps = appRepository.findMany().first { it.isNotEmpty() }.sorted()
-            taggedItems = items
-            taggableApps = apps.map { app -> TaggableItem(app, items.any { app.key == it.key }) }
-            taggableOther = items.mapNotNull { item ->
-                if (apps.any { item.key == it.key }) null
-                else TaggableItem(item, true)
-            }.sortedBy { it.item }
+            taggedItems = items.filter { it.domain != "app" }
+            taggableOther = items.filterNot { it.domain == "app" }
+                .map { TaggableItem(it, true) }
+                .sortedBy { it.item }
             loading = false
         }
     }
@@ -133,16 +127,12 @@ class EditTagSheetVM : ViewModel(), KoinComponent {
 
     fun tagItem(item: SavableSearchable) {
         taggedItems = taggedItems + item
-        taggableApps =
-            taggableApps.map { app -> app.copy(isTagged = taggedItems.any { it.key == app.item.key }) }
         taggableOther =
             taggableOther.map { oth -> oth.copy(isTagged = taggedItems.any { it.key == oth.item.key }) }
     }
 
     fun untagItem(item: SavableSearchable) {
         taggedItems = taggedItems.filter { it.key != item.key }
-        taggableApps =
-            taggableApps.map { app -> app.copy(isTagged = taggedItems.any { it.key == app.item.key }) }
         taggableOther =
             taggableOther.map { oth -> oth.copy(isTagged = taggedItems.any { it.key == oth.item.key }) }
     }

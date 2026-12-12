@@ -24,6 +24,7 @@ fun <T : SavableSearchable> LazyListScope.GridResults(
     after: @Composable (() -> Unit)? = null,
     columns: Int,
     reverse: Boolean = false,
+    preserveItemOrderInReverse: Boolean = false,
 ) {
     if (before != null) {
         item(
@@ -61,6 +62,7 @@ fun <T : SavableSearchable> LazyListScope.GridResults(
         },
         contentType = { key }
     ) {
+        val contentRow = if (preserveItemOrderInReverse && reverse) rows - 1 - it else it
 
         val isFirst = it == 0 && before == null
         val isLast = it == rows - 1 && after == null
@@ -91,7 +93,7 @@ fun <T : SavableSearchable> LazyListScope.GridResults(
         ) {
             Row {
                 for (i in 0 until columns) {
-                    val item = items.getOrNull(it * columns + i)
+                    val item = items.getOrNull(contentRow * columns + i)
                     if (item != null) {
                         Box(
                             modifier = Modifier

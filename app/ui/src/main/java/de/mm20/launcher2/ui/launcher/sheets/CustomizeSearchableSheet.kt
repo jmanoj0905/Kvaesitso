@@ -127,7 +127,7 @@ fun CustomizeSearchableSheet(
                 tags = viewModel.getTags().first()
             }
 
-            OutlinedTagsInputField(
+            if (searchable.domain != "app") OutlinedTagsInputField(
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .fillMaxWidth(),

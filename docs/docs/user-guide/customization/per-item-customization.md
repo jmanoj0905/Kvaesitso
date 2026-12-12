@@ -21,4 +21,4 @@ You can also use the search field to search for icons in installed icon packs.
 
 ## Tags
 
-Assign and remove [tags](../concepts/tags).
+Assign or remove [tags](../concepts/tags) for supported items such as contacts and shortcuts. Apps are categorized automatically.

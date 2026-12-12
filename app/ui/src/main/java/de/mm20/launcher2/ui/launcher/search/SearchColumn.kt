@@ -28,12 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.mm20.launcher2.profiles.Profile
+import de.mm20.launcher2.applications.AppCategoryCatalog
 import de.mm20.launcher2.search.AppShortcut
 import de.mm20.launcher2.search.Application
 import de.mm20.launcher2.search.Article
@@ -63,6 +65,7 @@ import de.mm20.launcher2.ui.theme.transparency.transparency
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.zip
+import org.koin.compose.koinInject
 
 @Composable
 fun SearchColumn(
@@ -78,8 +81,11 @@ fun SearchColumn(
     val showList = LocalGridSettings.current.showList
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val layoutDirection = LocalLayoutDirection.current
 
     val viewModel: SearchVM = viewModel()
+    val appCategoryCatalog: AppCategoryCatalog = koinInject()
+    val categoryMappings by appCategoryCatalog.categories.collectAsState(emptyMap())
 
     val favoritesVM: SearchFavoritesVM = viewModel()
     val favorites by favoritesVM.favorites.collectAsState(emptyList())
@@ -127,6 +133,14 @@ fun SearchColumn(
 
     var selectedAppProfileIndex by remember { mutableIntStateOf(-1) }
     var selectedAppIndex: Int by remember(query) { mutableIntStateOf(-1) }
+    var categorizedApps by remember { mutableStateOf(true) }
+
+    LaunchedEffect(allAppsEnabled, isSearchEmpty) {
+        if (allAppsEnabled && isSearchEmpty) {
+            categorizedApps = true
+            appCategoryCatalog.refreshIfStale()
+        }
+    }
     var selectedContactIndex: Int by remember(query) { mutableIntStateOf(-1) }
     var selectedFileIndex: Int by remember(query) { mutableIntStateOf(-1) }
     var selectedCalendarIndex: Int by remember(query) { mutableIntStateOf(-1) }
@@ -151,6 +165,7 @@ fun SearchColumn(
                     val index = profiles.indexOfFirst { p -> p.type == Profile.Type.Private }
                     if (index != -1) {
                         selectedAppProfileIndex = index
+                        selectedAppIndex = -1
                     }
                 }
             }
@@ -230,6 +245,7 @@ fun SearchColumn(
                         selectedProfile = visibleProfiles.getOrNull(selectedAppProfileIndex),
                         onProfileSelected = {
                             selectedAppProfileIndex = visibleProfiles.indexOf(it)
+                            selectedAppIndex = -1
                             onHideKeyboard()
                         },
                         onProfileLockChange = { p, l ->
@@ -241,6 +257,14 @@ fun SearchColumn(
                         showList = showList,
                         selectedIndex = selectedAppIndex,
                         onSelect = { selectedAppIndex = it },
+                        categorized = categorizedApps,
+                        browseAllApps = true,
+                        categoryOf = { app -> appCategoryCatalog.classify(app, categoryMappings) },
+                        onModeSelected = {
+                            categorizedApps = it
+                            selectedAppIndex = -1
+                        },
+                        layoutDirection = layoutDirection,
                     )
                 } else if (!isSearchEmpty || allAppsEnabled) {
                     AppResults(
@@ -251,6 +275,14 @@ fun SearchColumn(
                         showList = showList,
                         selectedIndex = selectedAppIndex,
                         onSelect = { selectedAppIndex = it },
+                        categorized = isSearchEmpty && allAppsEnabled && categorizedApps,
+                        browseAllApps = isSearchEmpty && allAppsEnabled,
+                        categoryOf = { app -> appCategoryCatalog.classify(app, categoryMappings) },
+                        onModeSelected = {
+                            categorizedApps = it
+                            selectedAppIndex = -1
+                        },
+                        layoutDirection = layoutDirection,
                     )
                 }
 

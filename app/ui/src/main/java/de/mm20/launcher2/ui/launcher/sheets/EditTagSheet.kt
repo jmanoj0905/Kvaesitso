@@ -281,17 +281,6 @@ fun PickItems(viewModel: EditTagSheetVM) {
         columns = GridCells.Fixed(columns),
         contentPadding = PaddingValues(16.dp)
     ) {
-        items(viewModel.taggableApps) {
-            val iconSize = 32.dp.toPixels()
-            val icon by remember(it.item.key) {
-                viewModel.getIcon(it.item, iconSize.toInt())
-            }.collectAsState(null)
-            ListItem(item = it, icon = icon, onTagChanged = { tagged ->
-                if (tagged) viewModel.tagItem(it.item)
-                else viewModel.untagItem(it.item)
-            })
-        }
-
         if (viewModel.taggableOther.isNotEmpty()) {
             item(span = { GridItemSpan(columns) }) {
                 Box(

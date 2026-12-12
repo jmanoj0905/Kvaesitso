@@ -51,6 +51,8 @@ internal class CustomAttributesRepositoryImpl(
 ) : CustomAttributesRepository {
     private val scope = CoroutineScope(Job() + Dispatchers.Default)
 
+    private fun SavableSearchable.isApp() = domain == "app"
+
     override fun getCustomIcon(searchable: SavableSearchable): Flow<CustomIcon?> {
         val dao = appDatabase.customAttrsDao()
         return dao.getCustomAttribute(searchable.key, CustomAttributeType.Icon.value)
@@ -112,6 +114,7 @@ internal class CustomAttributesRepositoryImpl(
     }
 
     override fun setTags(searchable: SavableSearchable, tags: List<String>) {
+        if (searchable.isApp()) return
         val dao = appDatabase.customAttrsDao()
         scope.launch {
             searchableRepository.insert(searchable)
@@ -147,8 +150,9 @@ internal class CustomAttributesRepositoryImpl(
     override fun setItemsForTag(tag: String, items: List<SavableSearchable>): Job {
         val dao = appDatabase.customAttrsDao()
         return scope.launch {
-            dao.setItemsWithTag(tag, items.map { it.key })
-            for (item in items) {
+            val manualItems = items.filterNot { it.isApp() }
+            dao.setItemsWithTag(tag, manualItems.map { it.key })
+            for (item in manualItems) {
                 searchableRepository.insert(item)
             }
         }
@@ -156,6 +160,7 @@ internal class CustomAttributesRepositoryImpl(
 
 
     override fun addTag(item: SavableSearchable, tag: String) {
+        if (item.isApp()) return
         val dao = appDatabase.customAttrsDao()
         scope.launch {
             dao.addTag(item.key, tag)
@@ -230,11 +235,15 @@ internal class CustomAttributesRepositoryImpl(
                 for (i in 0 until jsonArray.length()) {
                     val json = jsonArray.getJSONObject(i)
 
+                    val type = json.getString("type")
+                    val key = json.optString("key")
+                    // Backups made before app tags were separated can contain app memberships.
+                    val migratedType = if (type == "tag" && key.startsWith("app://")) "keyword" else type
                     val entity = CustomAttributeEntity(
                         id = null,
-                        type = json.getString("type"),
+                        type = migratedType,
                         value = json.optString("value"),
-                        key = json.optString("key"),
+                        key = key,
                     )
                     customAttrs.add(entity)
                 }

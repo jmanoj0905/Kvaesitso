@@ -486,6 +486,28 @@ internal class SavableSearchableRepositoryImpl(
         val dao = database.backupDao()
         dao.wipeFavorites()
 
+        // Older backups include app memberships in the editable tag table. Avoid restoring the
+        // now-obsolete pinned Tag card when every member came from an app.
+        val appTagNames = mutableSetOf<String>()
+        val manualTagNames = mutableSetOf<String>()
+        val customAttributeFiles = fromDir.listFiles { _, name -> name.startsWith("customizations.") }
+            ?: emptyArray()
+        for (file in customAttributeFiles) {
+            try {
+                val array = JSONArray(file.readText())
+                for (i in 0 until array.length()) {
+                    val json = array.getJSONObject(i)
+                    if (json.optString("type") != "tag") continue
+                    val name = json.optString("value")
+                    if (json.optString("key").startsWith("app://")) appTagNames.add(name)
+                    else manualTagNames.add(name)
+                }
+            } catch (e: JSONException) {
+                CrashReporter.logException(e)
+            }
+        }
+        val appOnlyTagKeys = (appTagNames - manualTagNames).map { "tag://$it" }.toSet()
+
         val files =
             fromDir.listFiles { _, name -> name.startsWith("favorites.") } ?: return@withContext
 
@@ -496,8 +518,10 @@ internal class SavableSearchableRepositoryImpl(
 
                 for (i in 0 until jsonArray.length()) {
                     val json = jsonArray.getJSONObject(i)
+                    val key = json.getString("key")
+                    if (key in appOnlyTagKeys) continue
                     val entity = SavedSearchableEntity(
-                        key = json.getString("key"),
+                        key = key,
                         type = json.optString("type").takeIf { it.isNotEmpty() } ?: continue,
                         serializedSearchable = json.getString("searchable"),
                         launchCount = json.getInt("launchCount"),
