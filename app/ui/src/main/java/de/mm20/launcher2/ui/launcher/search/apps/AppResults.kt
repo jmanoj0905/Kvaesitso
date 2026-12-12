@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +17,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LeadingIconTab
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -59,7 +61,8 @@ fun LazyListScope.AppResults(
     showList: Boolean,
     categorized: Boolean = false,
     browseAllApps: Boolean = false,
-    categoryOf: (Application) -> AppCategory = { AppCategory.OTHER },
+    categoryContent: (LazyListScope.() -> Unit)? = null,
+    onCustomizeCategories: (() -> Unit)? = null,
     onModeSelected: (Boolean) -> Unit = {},
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
 ) {
@@ -223,60 +226,16 @@ fun LazyListScope.AppResults(
     } else null
     if (browseAllApps && !reverse) {
         before?.let { content -> item(key = "apps-profile-controls") { content() } }
-        item(key = "apps-browse-tabs") { BrowseTabs(categorized, onModeSelected) }
+        item(key = "apps-browse-tabs") {
+            BrowseTabs(categorized, onModeSelected, onCustomizeCategories)
+        }
     }
     if (categorized) {
         if (!isProfileLocked) {
-            val visibleApps = sortApps(apps)
-            val groups = visibleApps.groupBy(categoryOf)
-                .toSortedMap(compareBy<AppCategory> { it == AppCategory.OTHER }.thenBy { it.ordinal })
-            val categoryOffsets = buildMap {
-                var offset = 0
-                groups.forEach { (category, categoryApps) ->
-                    put(category, offset)
-                    offset += categoryApps.size
-                }
-            }
-            val orderedGroups = if (reverse) groups.entries.toList().asReversed() else groups.entries.toList()
-            for ((category, categoryAppsUnreversed) in orderedGroups) {
-                val categoryApps = if (reverse && showList) categoryAppsUnreversed.asReversed() else categoryAppsUnreversed
-                val categoryOffset = categoryOffsets.getValue(category)
-                val addHeading: @Composable () -> Unit = {
-                    Text(
-                        text = stringResource(category.titleResource()),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-                if (!reverse) item(key = "apps-category-${category.name}", contentType = { "app-category-heading" }) { addHeading() }
-                if (showList) {
-                    ListResults(
-                        key = "apps-${category.name}", items = categoryApps,
-                        selectedIndex = (if (reverse) categoryApps.lastIndex - (selectedIndex - categoryOffset) else selectedIndex - categoryOffset)
-                            .takeIf { it in categoryApps.indices } ?: -1,
-                        itemContent = { app, showDetails, index ->
-                            ListItem(
-                                modifier = Modifier.fillMaxWidth().browseSwipe(onModeSelected, layoutDirection),
-                                item = app,
-                                showDetails = showDetails,
-                                onShowDetails = { onSelect(if (it) categoryOffset + (if (reverse) categoryApps.lastIndex - index else index) else -1) },
-                                highlight = highlightedItem?.key == app.key,
-                            )
-                        }, reverse = reverse,
-                    )
-                } else {
-                    GridResults(
-                        key = "apps-${category.name}", items = categoryApps,
-                        itemContent = { app -> Box(Modifier.browseSwipe(onModeSelected, layoutDirection)) { GridItem(item = app, showLabels = LocalGridSettings.current.showLabels, highlight = app.key == highlightedItem?.key) } },
-                        columns = columns, reverse = reverse, preserveItemOrderInReverse = true,
-                    )
-                }
-                if (reverse) item(key = "apps-category-${category.name}", contentType = { "app-category-heading" }) { addHeading() }
-            }
+            categoryContent?.invoke(this)
         }
         if (browseAllApps && reverse) {
-            addBrowseControls(before, categorized, onModeSelected)
+            addBrowseControls(before, categorized, onModeSelected, onCustomizeCategories)
         }
     } else if (showList) {
         val sortedApps = if (browseAllApps) sortApps(apps) else apps
@@ -303,8 +262,7 @@ fun LazyListScope.AppResults(
             addBrowseControls(before, categorized = false, onModeSelected = onModeSelected)
         }
     } else {
-        val sortedApps = if (browseAllApps) sortApps(apps) else apps
-        val displayedApps = sortedApps
+        val displayedApps = if (browseAllApps) sortApps(apps) else apps
         GridResults(
             key = "apps",
             items = if (isProfileLocked) emptyList() else displayedApps,
@@ -333,27 +291,51 @@ private fun LazyListScope.addBrowseControls(
     before: (@Composable () -> Unit)?,
     categorized: Boolean,
     onModeSelected: (Boolean) -> Unit,
+    onCustomizeCategories: (() -> Unit)? = null,
 ) {
     item(key = "apps-browse-tabs") {
-        BrowseTabs(categorized, onModeSelected)
+        BrowseTabs(categorized, onModeSelected, onCustomizeCategories)
     }
     before?.let { content -> item(key = "apps-profile-controls") { content() } }
 }
 
 @Composable
-private fun BrowseTabs(categorized: Boolean, onModeSelected: (Boolean) -> Unit) {
-    PrimaryScrollableTabRow(
-        selectedTabIndex = if (categorized) 0 else 1,
-        containerColor = Color.Transparent,
-        edgePadding = 16.dp,
-        divider = {},
-    ) {
-        Tab(selected = categorized, onClick = { onModeSelected(true) }, text = { Text(stringResource(R.string.apps_view_categories)) })
-        Tab(selected = !categorized, onClick = { onModeSelected(false) }, text = { Text(stringResource(R.string.apps_view_az)) })
+private fun BrowseTabs(
+    categorized: Boolean,
+    onModeSelected: (Boolean) -> Unit,
+    onCustomizeCategories: (() -> Unit)?,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PrimaryScrollableTabRow(
+            selectedTabIndex = if (categorized) 0 else 1,
+            modifier = Modifier.weight(1f),
+            containerColor = Color.Transparent,
+            edgePadding = 16.dp,
+            divider = {},
+        ) {
+            Tab(
+                selected = categorized,
+                onClick = { onModeSelected(true) },
+                text = { Text(stringResource(R.string.apps_view_categories)) },
+            )
+            Tab(
+                selected = !categorized,
+                onClick = { onModeSelected(false) },
+                text = { Text(stringResource(R.string.apps_view_az)) },
+            )
+        }
+        if (categorized && onCustomizeCategories != null) {
+            IconButton(onClick = onCustomizeCategories) {
+                Icon(
+                    painterResource(R.drawable.settings_24px),
+                    contentDescription = stringResource(R.string.apps_customize_categories),
+                )
+            }
+        }
     }
 }
 
-private fun Modifier.browseSwipe(onModeSelected: (Boolean) -> Unit, layoutDirection: LayoutDirection): Modifier = pointerInput(layoutDirection) {
+internal fun Modifier.browseSwipe(onModeSelected: (Boolean) -> Unit, layoutDirection: LayoutDirection): Modifier = pointerInput(layoutDirection, onModeSelected) {
     var distance = 0f
     val threshold = viewConfiguration.touchSlop * 4
     detectHorizontalDragGestures(
@@ -369,7 +351,7 @@ private fun Modifier.browseSwipe(onModeSelected: (Boolean) -> Unit, layoutDirect
     )
 }
 
-private fun AppCategory.titleResource(): Int = when (this) {
+internal fun AppCategory.titleResource(): Int = when (this) {
     AppCategory.SOCIAL -> R.string.apps_category_social
     AppCategory.GAMES -> R.string.apps_category_games
     AppCategory.ENTERTAINMENT -> R.string.apps_category_entertainment
@@ -383,9 +365,17 @@ private fun AppCategory.titleResource(): Int = when (this) {
     AppCategory.OTHER -> R.string.apps_category_other
 }
 
-private fun sortApps(apps: List<Application>): List<Application> {
-    val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
+internal fun sortApps(
+    apps: List<Application>,
+    locale: java.util.Locale = java.util.Locale.getDefault(),
+): List<Application> {
+    val collator = Collator.getInstance(locale).apply { strength = Collator.SECONDARY }
     return apps.sortedWith { a, b ->
         collator.compare(a.labelOverride ?: a.label, b.labelOverride ?: b.label)
     }
+}
+
+internal fun orderedAppCategories(savedOrder: List<String>): List<AppCategory> {
+    val categoriesByName = AppCategory.entries.associateBy { it.name }
+    return (savedOrder.mapNotNull(categoriesByName::get) + AppCategory.entries).distinct()
 }

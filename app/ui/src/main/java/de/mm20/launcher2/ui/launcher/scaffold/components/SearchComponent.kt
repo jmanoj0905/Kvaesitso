@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +34,8 @@ internal class SearchComponent(
 
     override val isAtBottom: MutableState<Boolean?> = mutableStateOf(true)
 
-    override val reverseScrolling: Boolean = reverse
+    final override var reverseScrolling: Boolean by mutableStateOf(reverse)
+        private set
 
     override val hasIme: Boolean = true
 
@@ -47,6 +49,12 @@ internal class SearchComponent(
     ) {
         val searchVM = viewModel<SearchVM>()
         val lazyListState = rememberLazyListState()
+        val allAppsEnabled by searchVM.allAppsEnabled.collectAsState(false)
+        val reverseSearch = reverse && (!searchVM.isSearchEmpty.value || !allAppsEnabled)
+
+        SideEffect {
+            reverseScrolling = reverseSearch
+        }
 
         SideEffect(isActive) {
             if (!isActive) {
@@ -60,11 +68,11 @@ internal class SearchComponent(
             lazyListState.requestScrollToItem(0, 0)
         }
 
-        SideEffect(lazyListState.canScrollForward, lazyListState.canScrollBackward) {
+        SideEffect(lazyListState.canScrollForward, lazyListState.canScrollBackward, reverseSearch) {
             isAtBottom.value =
-                !lazyListState.canScrollForward && !reverse || !lazyListState.canScrollBackward && reverse
+                !lazyListState.canScrollForward && !reverseSearch || !lazyListState.canScrollBackward && reverseSearch
             isAtTop.value =
-                !lazyListState.canScrollForward && reverse || !lazyListState.canScrollBackward && !reverse
+                !lazyListState.canScrollForward && reverseSearch || !lazyListState.canScrollBackward && !reverseSearch
         }
 
         SideEffect(searchVM.isSearchEmpty.value) {
@@ -72,7 +80,7 @@ internal class SearchComponent(
         }
 
 
-        val scrollConnection = remember(state) {
+        val scrollConnection = remember(state, reverseSearch) {
             object : NestedScrollConnection {
                 override fun onPostScroll(
                     consumed: Offset,
@@ -82,7 +90,7 @@ internal class SearchComponent(
                     searchVM.bestMatch.value = null
                     state.isSearchBarFocused = false
                     state.onComponentScroll(
-                        if (reverse) consumed.y else -consumed.y,
+                        if (reverseSearch) consumed.y else -consumed.y,
                     )
                     return super.onPostScroll(consumed, available, source)
                 }
@@ -101,8 +109,9 @@ internal class SearchComponent(
                     .fillMaxHeight(),
                 paddingValues = insets,
                 state = lazyListState,
-                reverse = reverse,
+                reverse = reverseSearch,
                 userScrollEnabled = !state.isDragged,
+                active = isActive,
                 onHideKeyboard = {
                     state.isSearchBarFocused = false
                 }

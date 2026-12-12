@@ -88,9 +88,10 @@ fun GridItem(
     item: SavableSearchable,
     showLabels: Boolean = true,
     labelMaxLines: Int = 1,
-    highlight: Boolean = false
+    highlight: Boolean = false,
+    viewModelScopeKey: String = "search",
 ) {
-    val viewModel: SearchableItemVM = listItemViewModel(key = "search-${item.key}")
+    val viewModel: SearchableItemVM = listItemViewModel(key = "$viewModelScopeKey-${item.key}")
     val iconSize = LocalGridSettings.current.iconSize.dp.toPixels()
 
     LaunchedEffect(item, iconSize) {
@@ -165,7 +166,7 @@ fun GridItem(
                     )
             } else Modifier then if (showLabels) Modifier else Modifier
                 .semantics {
-                    contentDescription = item.label
+                    contentDescription = item.labelOverride ?: item.label
                 },
         ) {
             ShapedLauncherIcon(
