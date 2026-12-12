@@ -160,9 +160,10 @@ fun SearchColumn(
     var selectedAppIndex: Int by remember(query) { mutableIntStateOf(-1) }
     val browseScope = rememberCoroutineScope()
 
-    LaunchedEffect(allAppsEnabled, isSearchEmpty, active) {
+    val defaultPage = if (categorySettings.openAlphabetically) 1 else 0
+    LaunchedEffect(allAppsEnabled, isSearchEmpty, active, defaultPage) {
         if (allAppsEnabled && isSearchEmpty) {
-            browsePager.scrollToPage(0)
+            browsePager.scrollToPage(defaultPage)
             selectedAppIndex = -1
             if (active) appCategoryCatalog.refreshIfStale()
         }

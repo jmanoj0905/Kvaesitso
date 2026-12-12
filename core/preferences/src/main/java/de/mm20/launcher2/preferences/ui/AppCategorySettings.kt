@@ -10,6 +10,7 @@ data class AppCategorySettings(
     val showLabels: Boolean = true,
     val sort: CategoryPreviewSort = CategoryPreviewSort.ALPHABETICAL,
     val order: List<String> = emptyList(),
+    val openAlphabetically: Boolean = false,
 ) {
     internal fun sanitized() = copy(
         columns = columns.coerceIn(1, 2),

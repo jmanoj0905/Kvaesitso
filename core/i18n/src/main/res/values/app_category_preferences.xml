@@ -1,4 +1,6 @@
 <resources>
+    <string name="preference_open_apps_alphabetically">Open A–Z by default</string>
+    <string name="preference_default_app_view_summary">Apps open in %1$s</string>
     <string name="apps_customize_categories">Customize categories</string>
     <string name="app_category_preferences_title">Categories</string>
     <string name="app_category_columns">Columns</string>
