@@ -33,8 +33,8 @@ android {
         applicationId = "de.mm20.launcher2"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = System.getenv("VERSION_CODE_OVERRIDE")?.toIntOrNull() ?: 2026121302
-        versionName = "1.42.1-categories.9"
+        versionCode = System.getenv("VERSION_CODE_OVERRIDE")?.toIntOrNull() ?: 2026121303
+        versionName = "1.42.1-categories.10"
         signingConfig = signingConfigs.getByName("debug")
     }
 
