@@ -5,6 +5,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -57,7 +59,9 @@ import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryCardData
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryCards
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryDetailsSheet
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryReorderDialog
+import de.mm20.launcher2.ui.launcher.search.apps.AppProfileControls
 import de.mm20.launcher2.ui.launcher.search.apps.AppResults
+import de.mm20.launcher2.ui.launcher.search.apps.BrowseTabs
 import de.mm20.launcher2.ui.launcher.search.apps.orderedAppCategories
 import de.mm20.launcher2.ui.launcher.search.apps.sortApps
 import de.mm20.launcher2.ui.launcher.search.calculator.CalculatorResults
@@ -77,10 +81,8 @@ import de.mm20.launcher2.ui.launcher.sheets.LocalBottomSheetManager
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 import de.mm20.launcher2.ui.settings.apps.AppCategoryPreferences
 import de.mm20.launcher2.ui.theme.transparency.transparency
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.zip
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -204,8 +206,9 @@ fun SearchColumn(
     val orderedCategories = remember(categorySettings.order) {
         orderedAppCategories(categorySettings.order)
     }
-    val appsByCategory = remember(categoryApps, categoryMappings, locale) {
-        sortApps(categoryApps, locale).groupBy { appCategoryCatalog.classify(it, categoryMappings) }
+    val alphabeticalApps = remember(categoryApps, locale) { sortApps(categoryApps, locale) }
+    val appsByCategory = remember(alphabeticalApps, categoryMappings) {
+        alphabeticalApps.groupBy { appCategoryCatalog.classify(it, categoryMappings) }
     }
     val cards = remember(appsByCategory, orderedCategories, categoryLaunchCounts) {
         orderedCategories.mapNotNull { category ->
@@ -300,59 +303,78 @@ fun SearchColumn(
                     item(key = "favorites") {}
                 }
             }
-            val appsContent: LazyListScope.(Boolean) -> Unit = { categoriesPage ->
+            val appsContent: LazyListScope.(List<Application>) -> Unit = { results ->
                 AppResults(
-                    apps = shownApps,
+                    apps = results,
                     highlightedItem = bestMatch as? Application,
-                    profiles = visibleProfiles,
-                    profileStates = profileStates,
-                    selectedProfile = selectedProfile,
-                    onProfileSelected = { profile ->
-                        selectedAppProfileType = profile.type
-                        selectedAppIndex = -1
-                        onHideKeyboard()
-                    },
-                    onProfileLockChange = viewModel::setProfileLock,
                     columns = columns,
                     reverse = reverse,
-                    showProfileLockControls = hasProfilesPermission,
                     showList = showList,
                     selectedIndex = selectedAppIndex,
                     onSelect = { selectedAppIndex = it },
-                    categorized = categoriesPage,
-                    browseAllApps = browseAllApps,
-                    categoryContent = {
-                        AppCategoryCards(
-                            cards = cards,
-                            settings = categorySettings,
-                            columns = categoryColumns,
-                            onOpenCategory = {
-                                openCategory = it
-                                onHideKeyboard()
-                            },
-                        )
-                    },
-                    onCustomizeCategories = {
-                        customizeCategories = true
-                        onHideKeyboard()
-                    },
-                    onModeSelected = switchBrowseTab,
                 )
             }
             if (browseAllApps) {
-                HorizontalPager(
-                    state = browsePager,
-                    modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = userScrollEnabled,
-                ) { page ->
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        state = if (page == 0) state else alphabeticalState,
-                        userScrollEnabled = userScrollEnabled,
-                        contentPadding = paddingValues,
-                    ) {
-                        favoritesContent(false)
-                        appsContent(page == 0)
+                BoxWithConstraints(Modifier.fillMaxSize().padding(paddingValues)) {
+                    // Keep room for the pager even with many favorites or a visible keyboard.
+                    val maxHeaderHeight = maxHeight / 2
+                    Column(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = maxHeaderHeight),
+                            userScrollEnabled = userScrollEnabled,
+                        ) {
+                            favoritesContent(false)
+                            if (visibleProfiles.size > 1) {
+                                item(key = "apps-profile-controls") {
+                                    AppProfileControls(
+                                        profiles = visibleProfiles,
+                                        selectedProfile = selectedProfile,
+                                        isProfileLocked = isSelectedProfileLocked,
+                                        showList = showList,
+                                        showProfileLockControls = hasProfilesPermission,
+                                        onProfileSelected = { profile ->
+                                            selectedAppProfileType = profile.type
+                                            selectedAppIndex = -1
+                                            onHideKeyboard()
+                                        },
+                                        onProfileLockChange = viewModel::setProfileLock,
+                                    )
+                                }
+                            }
+                        }
+                        BrowseTabs(
+                            categorized = showCategories,
+                            onModeSelected = switchBrowseTab,
+                            onCustomizeCategories = {
+                                customizeCategories = true
+                                onHideKeyboard()
+                            },
+                        )
+                        HorizontalPager(
+                            state = browsePager,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            userScrollEnabled = userScrollEnabled,
+                        ) { page ->
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                state = if (page == 0) state else alphabeticalState,
+                                userScrollEnabled = userScrollEnabled,
+                            ) {
+                                if (page == 0) {
+                                    AppCategoryCards(
+                                        cards = cards,
+                                        settings = categorySettings,
+                                        columns = categoryColumns,
+                                        onOpenCategory = { category ->
+                                            openCategory = category
+                                            onHideKeyboard()
+                                        },
+                                    )
+                                } else {
+                                    appsContent(alphabeticalApps)
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -364,7 +386,7 @@ fun SearchColumn(
                 ) {
                     favoritesContent(reverse)
                     if (!isSearchEmpty) {
-                        appsContent(false)
+                        appsContent(shownApps)
 
                         ShortcutResults(
                             shortcuts = appShortcuts,

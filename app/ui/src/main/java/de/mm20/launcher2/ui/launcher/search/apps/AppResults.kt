@@ -3,6 +3,7 @@ package de.mm20.launcher2.ui.launcher.search.apps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +22,6 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,171 +36,117 @@ import de.mm20.launcher2.ui.launcher.search.common.grid.GridItem
 import de.mm20.launcher2.ui.launcher.search.common.grid.GridResults
 import de.mm20.launcher2.ui.launcher.search.common.list.ListItem
 import de.mm20.launcher2.ui.launcher.search.common.list.ListResults
-import de.mm20.launcher2.ui.layout.BottomReversed
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 import java.text.Collator
 
-fun LazyListScope.AppResults(
-    onProfileSelected: (Profile) -> Unit = {},
-    profiles: List<Profile> = emptyList(),
-    selectedProfile: Profile? = null,
-    profileStates: Map<Profile.Type, Profile.State> = emptyMap(),
-    showProfileLockControls: Boolean = false,
-    onProfileLockChange: ((Profile, Boolean) -> Unit)? = null,
-    apps: List<Application>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    highlightedItem: Application? = null,
-    columns: Int,
-    reverse: Boolean,
+@Composable
+internal fun AppProfileControls(
+    profiles: List<Profile>,
+    selectedProfile: Profile?,
+    isProfileLocked: Boolean,
     showList: Boolean,
-    categorized: Boolean = false,
-    browseAllApps: Boolean = false,
-    categoryContent: (LazyListScope.() -> Unit)? = null,
-    onCustomizeCategories: (() -> Unit)? = null,
-    onModeSelected: (Boolean) -> Unit = {},
+    showProfileLockControls: Boolean,
+    onProfileSelected: (Profile) -> Unit,
+    onProfileLockChange: (Profile, Boolean) -> Unit,
 ) {
-
-    val profileIndex by derivedStateOf {
-        profiles.indexOf(selectedProfile).takeIf { it >= 0 } ?: 0
-    }
-    val selectedProfileType by derivedStateOf {
-        selectedProfile?.type ?: Profile.Type.Personal
-    }
-
-    val isProfileLocked by derivedStateOf {
-        profileStates[selectedProfileType]?.locked == true
-    }
-
-    val before = if (profiles.size > 1) {
-         @Composable {
-            Column(
-                verticalArrangement = if (reverse) Arrangement.BottomReversed else Arrangement.Top,
-            ) {
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = profileIndex,
-                    containerColor = Color.Transparent,
-                    edgePadding = 16.dp,
-                    divider = {}
-                ) {
-                    for (profile in profiles) {
-                        val selected = profile.type == selectedProfileType
-                        LeadingIconTab(
-                            selected = selected,
-                            text = {
-                                Text(
-                                    when (profile.type) {
-                                        Profile.Type.Personal -> stringResource(R.string.apps_profile_main)
-                                        Profile.Type.Work -> stringResource(R.string.apps_profile_work)
-                                        Profile.Type.Private -> stringResource(R.string.apps_profile_private)
-                                    }
-                                )
-                            },
-                            icon = {
-                                when (profile.type) {
-                                    Profile.Type.Personal -> Icon(
-                                        painterResource(if (selected) R.drawable.person_24px_filled else R.drawable.person_24px),
-                                        contentDescription = null
-                                    )
-
-                                    Profile.Type.Work -> Icon(
-                                        painterResource(if (selected) R.drawable.enterprise_24px_filled else R.drawable.enterprise_24px),
-                                        contentDescription = null
-                                    )
-
-                                    Profile.Type.Private -> Icon(
-                                        painterResource(if (selected) R.drawable.encrypted_24px_filled else R.drawable.encrypted_24px),
-                                        contentDescription = null
-                                    )
-                                }
-                            },
-                            onClick = {
-                                onProfileSelected(profile)
+    val profileIndex = profiles.indexOf(selectedProfile).coerceAtLeast(0)
+    val selectedProfileType = selectedProfile?.type ?: Profile.Type.Personal
+    Column {
+        PrimaryScrollableTabRow(
+            selectedTabIndex = profileIndex,
+            containerColor = Color.Transparent,
+            edgePadding = 16.dp,
+            divider = {}
+        ) {
+            for (profile in profiles) {
+                val selected = profile.type == selectedProfileType
+                LeadingIconTab(
+                    selected = selected,
+                    text = {
+                        Text(
+                            when (profile.type) {
+                                Profile.Type.Personal -> stringResource(R.string.apps_profile_main)
+                                Profile.Type.Work -> stringResource(R.string.apps_profile_work)
+                                Profile.Type.Private -> stringResource(R.string.apps_profile_private)
                             }
                         )
-                    }
-                }
-
-                if (!showList || isProfileLocked) {
-                    HorizontalDivider()
-                }
-
-                if (selectedProfile != null && selectedProfile?.type != Profile.Type.Personal) {
-                    if (isProfileLocked) {
-                        Column(
-                            modifier = Modifier
-                                .padding(12.dp)
-                                .fillMaxWidth()
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant,
-                                    MaterialTheme.shapes.small
-                                )
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceContainer,
-                                    MaterialTheme.shapes.small
-                                )
-                                .padding(vertical = 64.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                painterResource(if (selectedProfileType == Profile.Type.Work) R.drawable.enterprise_off_48px else R.drawable.lock_48px),
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.secondary,
+                    },
+                    icon = {
+                        when (profile.type) {
+                            Profile.Type.Personal -> Icon(
+                                painterResource(if (selected) R.drawable.person_24px_filled else R.drawable.person_24px),
+                                contentDescription = null
                             )
-                            Text(
-                                stringResource(
-                                    if (selectedProfileType == Profile.Type.Work) R.string.profile_work_profile_state_locked
-                                    else R.string.profile_private_profile_state_locked
-                                ),
-                                modifier = Modifier.padding(top = 8.dp),
-                                color = MaterialTheme.colorScheme.secondary,
-                                style = MaterialTheme.typography.titleSmall,
+
+                            Profile.Type.Work -> Icon(
+                                painterResource(if (selected) R.drawable.enterprise_24px_filled else R.drawable.enterprise_24px),
+                                contentDescription = null
                             )
-                            if (showProfileLockControls) {
-                                Button(
-                                    modifier = Modifier.padding(top = 32.dp),
-                                    onClick = {
-                                        onProfileLockChange?.invoke(
-                                            selectedProfile!!,
-                                            false
-                                        )
-                                    },
-                                    contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
-                                ) {
-                                    Icon(
-                                        painterResource(if (selectedProfileType == Profile.Type.Work) R.drawable.enterprise_20px else R.drawable.lock_open_20px),
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .padding(end = ButtonDefaults.IconSpacing)
-                                            .size(ButtonDefaults.IconSize)
-                                    )
-                                    Text(
-                                        stringResource(
-                                            if (selectedProfileType == Profile.Type.Work) R.string.profile_work_profile_action_unlock
-                                            else R.string.profile_private_profile_action_unlock
-                                        )
-                                    )
-                                }
-                            }
+
+                            Profile.Type.Private -> Icon(
+                                painterResource(if (selected) R.drawable.encrypted_24px_filled else R.drawable.encrypted_24px),
+                                contentDescription = null
+                            )
                         }
-                    } else if (showProfileLockControls) {
-                        FilledTonalButton(
-                            modifier = Modifier
-                                .padding(12.dp)
-                                .fillMaxWidth(),
+                    },
+                    onClick = {
+                        onProfileSelected(profile)
+                    }
+                )
+            }
+        }
+
+        if (!showList || isProfileLocked) {
+            HorizontalDivider()
+        }
+
+        if (selectedProfile != null && selectedProfile.type != Profile.Type.Personal) {
+            if (isProfileLocked) {
+                Column(
+                    modifier = Modifier
+                        .padding(12.dp)
+                        .fillMaxWidth()
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            MaterialTheme.shapes.small
+                        )
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainer,
+                            MaterialTheme.shapes.small
+                        )
+                        .padding(vertical = 64.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        painterResource(if (selectedProfileType == Profile.Type.Work) R.drawable.enterprise_off_48px else R.drawable.lock_48px),
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = MaterialTheme.colorScheme.secondary,
+                    )
+                    Text(
+                        stringResource(
+                            if (selectedProfileType == Profile.Type.Work) R.string.profile_work_profile_state_locked
+                            else R.string.profile_private_profile_state_locked
+                        ),
+                        modifier = Modifier.padding(top = 8.dp),
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    if (showProfileLockControls) {
+                        Button(
+                            modifier = Modifier.padding(top = 32.dp),
                             onClick = {
-                                onProfileLockChange?.invoke(
+                                onProfileLockChange(
                                     selectedProfile,
-                                    true
+                                    false
                                 )
                             },
                             contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
                         ) {
                             Icon(
-                                painterResource(if (selectedProfileType == Profile.Type.Work) R.drawable.enterprise_off_20px else R.drawable.lock_20px),
+                                painterResource(if (selectedProfileType == Profile.Type.Work) R.drawable.enterprise_20px else R.drawable.lock_open_20px),
                                 contentDescription = null,
                                 modifier = Modifier
                                     .padding(end = ButtonDefaults.IconSpacing)
@@ -209,36 +154,58 @@ fun LazyListScope.AppResults(
                             )
                             Text(
                                 stringResource(
-                                    if (selectedProfileType == Profile.Type.Work) R.string.profile_work_profile_action_lock
-                                    else R.string.profile_private_profile_action_lock
+                                    if (selectedProfileType == Profile.Type.Work) R.string.profile_work_profile_action_unlock
+                                    else R.string.profile_private_profile_action_unlock
                                 )
                             )
                         }
                     }
                 }
+            } else if (showProfileLockControls) {
+                FilledTonalButton(
+                    modifier = Modifier
+                        .padding(12.dp)
+                        .fillMaxWidth(),
+                    onClick = {
+                        onProfileLockChange(
+                            selectedProfile,
+                            true
+                        )
+                    },
+                    contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
+                ) {
+                    Icon(
+                        painterResource(if (selectedProfileType == Profile.Type.Work) R.drawable.enterprise_off_20px else R.drawable.lock_20px),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = ButtonDefaults.IconSpacing)
+                            .size(ButtonDefaults.IconSize)
+                    )
+                    Text(
+                        stringResource(
+                            if (selectedProfileType == Profile.Type.Work) R.string.profile_work_profile_action_lock
+                            else R.string.profile_private_profile_action_lock
+                        )
+                    )
+                }
             }
         }
-    } else null
-    if (browseAllApps && !reverse) {
-        before?.let { content -> item(key = "apps-profile-controls") { content() } }
-        item(key = "apps-browse-tabs") {
-            BrowseTabs(categorized, onModeSelected, onCustomizeCategories)
-        }
     }
-    if (categorized) {
-        if (!isProfileLocked) {
-            categoryContent?.invoke(this)
-        }
-        if (browseAllApps && reverse) {
-            addBrowseControls(before, categorized, onModeSelected, onCustomizeCategories)
-        }
-    } else if (showList) {
-        val sortedApps = if (browseAllApps) sortApps(apps) else apps
-        val displayedApps = if (browseAllApps && reverse) sortedApps.asReversed() else sortedApps
+}
+
+fun LazyListScope.AppResults(
+    apps: List<Application>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    highlightedItem: Application? = null,
+    columns: Int,
+    reverse: Boolean,
+    showList: Boolean,
+) {
+    if (showList) {
         ListResults(
             key = "apps",
-            items = if (isProfileLocked) emptyList() else displayedApps,
-            before = if (browseAllApps) null else before?.let { { it() } },
+            items = apps,
             selectedIndex = selectedIndex,
             itemContent = { app, showDetails, index ->
                 ListItem(
@@ -251,15 +218,10 @@ fun LazyListScope.AppResults(
             },
             reverse = reverse,
         )
-        if (browseAllApps && reverse) {
-            addBrowseControls(before, categorized = false, onModeSelected = onModeSelected)
-        }
     } else {
-        val displayedApps = if (browseAllApps) sortApps(apps) else apps
         GridResults(
             key = "apps",
-            items = if (isProfileLocked) emptyList() else displayedApps,
-            before = if (browseAllApps) null else before,
+            items = apps,
             itemContent = { app ->
                 GridItem(
                     item = app,
@@ -269,32 +231,15 @@ fun LazyListScope.AppResults(
             },
             reverse = reverse,
             columns = columns,
-            preserveItemOrderInReverse = browseAllApps,
         )
-        if (browseAllApps && reverse) {
-            addBrowseControls(before, categorized = false, onModeSelected = onModeSelected)
-        }
     }
-
-}
-
-private fun LazyListScope.addBrowseControls(
-    before: (@Composable () -> Unit)?,
-    categorized: Boolean,
-    onModeSelected: (Boolean) -> Unit,
-    onCustomizeCategories: (() -> Unit)? = null,
-) {
-    item(key = "apps-browse-tabs") {
-        BrowseTabs(categorized, onModeSelected, onCustomizeCategories)
-    }
-    before?.let { content -> item(key = "apps-profile-controls") { content() } }
 }
 
 @Composable
-private fun BrowseTabs(
+internal fun BrowseTabs(
     categorized: Boolean,
     onModeSelected: (Boolean) -> Unit,
-    onCustomizeCategories: (() -> Unit)?,
+    onCustomizeCategories: () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         PrimaryScrollableTabRow(
@@ -315,12 +260,15 @@ private fun BrowseTabs(
                 text = { Text(stringResource(R.string.apps_view_az)) },
             )
         }
-        if (categorized && onCustomizeCategories != null) {
-            IconButton(onClick = onCustomizeCategories) {
-                Icon(
-                    painterResource(R.drawable.settings_24px),
-                    contentDescription = stringResource(R.string.apps_customize_categories),
-                )
+        // Reserve the action slot on both pages so the tab row never changes width.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (categorized) {
+                IconButton(onClick = onCustomizeCategories) {
+                    Icon(
+                        painterResource(R.drawable.settings_24px),
+                        contentDescription = stringResource(R.string.apps_customize_categories),
+                    )
+                }
             }
         }
     }
