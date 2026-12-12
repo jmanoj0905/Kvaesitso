@@ -34,7 +34,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.mm20.launcher2.applications.AppCategory
 import de.mm20.launcher2.preferences.ui.AppCategorySettings
 import de.mm20.launcher2.preferences.ui.CategoryDisplaySize
@@ -69,6 +73,16 @@ fun LazyListScope.AppCategoryCards(
                 repeat(count - row.size) { Box(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+internal fun Density.categoryLabelHeight(fontSize: TextUnit, lineHeight: TextUnit): Dp {
+    // Launcher themes use em, relative to the scaled font size. Only sp can convert directly to dp.
+    val size = if (fontSize.isSp) fontSize else 12.sp
+    return when {
+        lineHeight.isEm -> size.toDp() * lineHeight.value
+        lineHeight.isSp -> lineHeight.toDp()
+        else -> size.toDp() * (4f / 3f)
     }
 }
 
@@ -107,7 +121,8 @@ private fun CategoryCard(
                 val cellWidth = maxWidth / 2
                 val cellHeight = maxHeight / 2
                 val labelSpace = if (settings.showLabels) {
-                    with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+                    val style = MaterialTheme.typography.bodySmall
+                    LocalDensity.current.categoryLabelHeight(style.fontSize, style.lineHeight)
                 } else {
                     0.dp
                 }
