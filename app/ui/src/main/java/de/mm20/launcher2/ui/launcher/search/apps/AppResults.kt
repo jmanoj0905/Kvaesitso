@@ -3,15 +3,12 @@ package de.mm20.launcher2.ui.launcher.search.apps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -32,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
 import de.mm20.launcher2.profiles.Profile
 import de.mm20.launcher2.search.Application
 import de.mm20.launcher2.applications.AppCategory
@@ -64,7 +60,6 @@ fun LazyListScope.AppResults(
     categoryContent: (LazyListScope.() -> Unit)? = null,
     onCustomizeCategories: (() -> Unit)? = null,
     onModeSelected: (Boolean) -> Unit = {},
-    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
 ) {
 
     val profileIndex by derivedStateOf {
@@ -247,9 +242,7 @@ fun LazyListScope.AppResults(
             selectedIndex = selectedIndex,
             itemContent = { app, showDetails, index ->
                 ListItem(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (browseAllApps) Modifier.browseSwipe(onModeSelected, layoutDirection) else Modifier),
+                    modifier = Modifier.fillMaxWidth(),
                     item = app,
                     showDetails = showDetails,
                     onShowDetails = { onSelect(if(it) index else -1) },
@@ -268,13 +261,11 @@ fun LazyListScope.AppResults(
             items = if (isProfileLocked) emptyList() else displayedApps,
             before = if (browseAllApps) null else before,
             itemContent = { app ->
-                if (browseAllApps) {
-                    Box(Modifier.browseSwipe(onModeSelected, layoutDirection)) {
-                        GridItem(item = app, showLabels = LocalGridSettings.current.showLabels, highlight = app.key == highlightedItem?.key)
-                    }
-                } else {
-                    GridItem(item = app, showLabels = LocalGridSettings.current.showLabels, highlight = app.key == highlightedItem?.key)
-                }
+                GridItem(
+                    item = app,
+                    showLabels = LocalGridSettings.current.showLabels,
+                    highlight = app.key == highlightedItem?.key,
+                )
             },
             reverse = reverse,
             columns = columns,
@@ -333,22 +324,6 @@ private fun BrowseTabs(
             }
         }
     }
-}
-
-internal fun Modifier.browseSwipe(onModeSelected: (Boolean) -> Unit, layoutDirection: LayoutDirection): Modifier = pointerInput(layoutDirection, onModeSelected) {
-    var distance = 0f
-    val threshold = viewConfiguration.touchSlop * 4
-    detectHorizontalDragGestures(
-        onHorizontalDrag = { _, amount -> distance += amount },
-        onDragEnd = {
-            val towardCategories = if (layoutDirection == LayoutDirection.Ltr) distance > threshold else distance < -threshold
-            val towardAz = if (layoutDirection == LayoutDirection.Ltr) distance < -threshold else distance > threshold
-            if (towardCategories) onModeSelected(true)
-            else if (towardAz) onModeSelected(false)
-            distance = 0f
-        },
-        onDragCancel = { distance = 0f },
-    )
 }
 
 internal fun AppCategory.titleResource(): Int = when (this) {

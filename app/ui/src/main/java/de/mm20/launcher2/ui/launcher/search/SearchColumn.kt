@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
@@ -24,12 +25,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -55,9 +56,8 @@ import de.mm20.launcher2.ui.component.LauncherCard
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryCardData
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryCards
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryDetailsSheet
-import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryReorderSheet
+import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryReorderDialog
 import de.mm20.launcher2.ui.launcher.search.apps.AppResults
-import de.mm20.launcher2.ui.launcher.search.apps.browseSwipe
 import de.mm20.launcher2.ui.launcher.search.apps.orderedAppCategories
 import de.mm20.launcher2.ui.launcher.search.apps.sortApps
 import de.mm20.launcher2.ui.launcher.search.calculator.CalculatorResults
@@ -81,13 +81,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.zip
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 @Composable
 fun SearchColumn(
     modifier: Modifier = Modifier,
     paddingValues: PaddingValues = PaddingValues(0.dp),
-    state: LazyListState = rememberLazyListState(),
+    state: LazyListState,
+    alphabeticalState: LazyListState,
+    browsePager: PagerState,
     reverse: Boolean = false,
     userScrollEnabled: Boolean = true,
     active: Boolean = true,
@@ -98,7 +101,6 @@ fun SearchColumn(
     val showList = LocalGridSettings.current.showList
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val layoutDirection = LocalLayoutDirection.current
     val configuration = LocalConfiguration.current
     val locale = configuration.locales[0] ?: java.util.Locale.getDefault()
 
@@ -156,11 +158,11 @@ fun SearchColumn(
 
     var selectedAppProfileType by remember { mutableStateOf<Profile.Type?>(null) }
     var selectedAppIndex: Int by remember(query) { mutableIntStateOf(-1) }
-    var categorizedApps by remember { mutableStateOf(true) }
+    val browseScope = rememberCoroutineScope()
 
     LaunchedEffect(allAppsEnabled, isSearchEmpty, active) {
         if (allAppsEnabled && isSearchEmpty) {
-            categorizedApps = true
+            browsePager.scrollToPage(0)
             selectedAppIndex = -1
             if (active) appCategoryCatalog.refreshIfStale()
         }
@@ -175,7 +177,7 @@ fun SearchColumn(
 
     val showFilters by viewModel.showFilters
     val browseAllApps = isSearchEmpty && allAppsEnabled
-    val showCategories = browseAllApps && categorizedApps
+    val showCategories = browseAllApps && browsePager.currentPage == 0
     val visibleProfiles = if (browseAllApps && profiles.size > 1) {
         profiles.filter { profileStates[it.type]?.hidden == false }
     } else {
@@ -189,7 +191,7 @@ fun SearchColumn(
         else -> apps
     }
     val isSelectedProfileLocked = selectedProfile?.let { profileStates[it.type]?.locked } == true
-    val categoryApps = if (showCategories && !isSelectedProfileLocked) shownApps.toList() else emptyList()
+    val categoryApps = if (browseAllApps && !isSelectedProfileLocked) shownApps.toList() else emptyList()
     val appKeysForPreviews = if (categorySettings.sort == CategoryPreviewSort.MOST_USED) {
         categoryApps.map { it.key }
     } else {
@@ -222,12 +224,8 @@ fun SearchColumn(
     var reorderCategories by remember(showCategories, selectedProfile?.type, active) {
         mutableStateOf<List<AppCategory>?>(null)
     }
-    val switchBrowseTab: (Boolean) -> Unit = remember(state, query) {
-        { show ->
-            categorizedApps = show
-            selectedAppIndex = -1
-            state.requestScrollToItem(0)
-        }
+    val switchBrowseTab: (Boolean) -> Unit = { showCategories ->
+        browseScope.launch { browsePager.animateScrollToPage(if (showCategories) 0 else 1) }
     }
 
     LaunchedEffect(openCategory, appsByCategory) {
@@ -285,12 +283,7 @@ fun SearchColumn(
                 )
             }
         } else {
-            LazyColumn(
-                state = state,
-                userScrollEnabled = userScrollEnabled,
-                contentPadding = paddingValues,
-                reverseLayout = reverse,
-            ) {
+            val favoritesContent: LazyListScope.(Boolean) -> Unit = { reversed ->
                 if (!hideFavs && favoritesEnabled) {
                     SearchFavorites(
                         favorites = favorites,
@@ -298,193 +291,209 @@ fun SearchColumn(
                         pinnedTags = pinnedTags,
                         tagsExpanded = favoritesTagsExpanded,
                         onSelectTag = { favoritesVM.selectTag(it) },
-                        reverse = reverse,
-                        onExpandTags = {
-                            favoritesVM.setTagsExpanded(it)
-                        },
+                        reverse = reversed,
+                        onExpandTags = { favoritesVM.setTagsExpanded(it) },
                         compactTags = compactTags,
-                        editButton = favoritesEditButton
+                        editButton = favoritesEditButton,
                     )
                 } else {
-                    // Empty item to maintain scroll position
-                    item(key = "favorites") {
+                    item(key = "favorites") {}
+                }
+            }
+            val appsContent: LazyListScope.(Boolean) -> Unit = { categoriesPage ->
+                AppResults(
+                    apps = shownApps,
+                    highlightedItem = bestMatch as? Application,
+                    profiles = visibleProfiles,
+                    profileStates = profileStates,
+                    selectedProfile = selectedProfile,
+                    onProfileSelected = { profile ->
+                        selectedAppProfileType = profile.type
+                        selectedAppIndex = -1
+                        onHideKeyboard()
+                    },
+                    onProfileLockChange = viewModel::setProfileLock,
+                    columns = columns,
+                    reverse = reverse,
+                    showProfileLockControls = hasProfilesPermission,
+                    showList = showList,
+                    selectedIndex = selectedAppIndex,
+                    onSelect = { selectedAppIndex = it },
+                    categorized = categoriesPage,
+                    browseAllApps = browseAllApps,
+                    categoryContent = {
+                        AppCategoryCards(
+                            cards = cards,
+                            settings = categorySettings,
+                            columns = categoryColumns,
+                            onOpenCategory = {
+                                openCategory = it
+                                onHideKeyboard()
+                            },
+                        )
+                    },
+                    onCustomizeCategories = {
+                        customizeCategories = true
+                        onHideKeyboard()
+                    },
+                    onModeSelected = switchBrowseTab,
+                )
+            }
+            if (browseAllApps) {
+                HorizontalPager(
+                    state = browsePager,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = userScrollEnabled,
+                ) { page ->
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = if (page == 0) state else alphabeticalState,
+                        userScrollEnabled = userScrollEnabled,
+                        contentPadding = paddingValues,
+                    ) {
+                        favoritesContent(false)
+                        appsContent(page == 0)
                     }
                 }
+            } else {
+                LazyColumn(
+                    state = state,
+                    userScrollEnabled = userScrollEnabled,
+                    contentPadding = paddingValues,
+                    reverseLayout = reverse,
+                ) {
+                    favoritesContent(reverse)
+                    if (!isSearchEmpty) {
+                        appsContent(false)
 
-                if (!isSearchEmpty || browseAllApps) {
-                    AppResults(
-                        apps = shownApps,
-                        highlightedItem = bestMatch as? Application,
-                        profiles = visibleProfiles,
-                        profileStates = profileStates,
-                        selectedProfile = selectedProfile,
-                        onProfileSelected = { profile ->
-                            selectedAppProfileType = profile.type
-                            selectedAppIndex = -1
-                            onHideKeyboard()
-                        },
-                        onProfileLockChange = viewModel::setProfileLock,
-                        columns = columns,
-                        reverse = reverse,
-                        showProfileLockControls = hasProfilesPermission,
-                        showList = showList,
-                        selectedIndex = selectedAppIndex,
-                        onSelect = { selectedAppIndex = it },
-                        categorized = showCategories,
-                        browseAllApps = browseAllApps,
-                        categoryContent = {
-                            AppCategoryCards(
-                                cards = cards,
-                                settings = categorySettings,
-                                columns = categoryColumns,
-                                reverse = reverse,
-                                swipeModifier = Modifier.browseSwipe(switchBrowseTab, layoutDirection),
-                                onOpenCategory = {
-                                    openCategory = it
-                                    onHideKeyboard()
-                                },
-                            )
-                        },
-                        onCustomizeCategories = {
-                            customizeCategories = true
-                            onHideKeyboard()
-                        },
-                        onModeSelected = switchBrowseTab,
-                        layoutDirection = layoutDirection,
-                    )
-                }
+                        ShortcutResults(
+                            shortcuts = appShortcuts,
+                            missingPermission = missingShortcutsPermission,
+                            onPermissionRequest = {
+                                viewModel.requestAppShortcutPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableAppShortcutSearch()
+                            },
+                            reverse = reverse,
+                            selectedIndex = selectedShortcutIndex,
+                            onSelect = { selectedShortcutIndex = it },
+                            highlightedItem = bestMatch as? AppShortcut,
+                            truncate = expandedCategory != SearchCategory.Shortcuts,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Shortcuts)
+                            },
+                        )
 
-                if (!isSearchEmpty) {
+                        UnitConverterResults(
+                            converters = unitConverter,
+                            reverse = reverse,
+                            truncate = expandedCategory != SearchCategory.UnitConverter,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.UnitConverter)
+                            }
+                        )
 
-                    ShortcutResults(
-                        shortcuts = appShortcuts,
-                        missingPermission = missingShortcutsPermission,
-                        onPermissionRequest = {
-                            viewModel.requestAppShortcutPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableAppShortcutSearch()
-                        },
-                        reverse = reverse,
-                        selectedIndex = selectedShortcutIndex,
-                        onSelect = { selectedShortcutIndex = it },
-                        highlightedItem = bestMatch as? AppShortcut,
-                        truncate = expandedCategory != SearchCategory.Shortcuts,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Shortcuts)
-                        },
-                    )
+                        CalculatorResults(
+                            calculator,
+                            reverse = reverse
+                        )
 
-                    UnitConverterResults(
-                        converters = unitConverter,
-                        reverse = reverse,
-                        truncate = expandedCategory != SearchCategory.UnitConverter,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.UnitConverter)
-                        }
-                    )
+                        CalendarResults(
+                            events = events,
+                            missingPermission = missingCalendarPermission,
+                            onPermissionRequest = {
+                                viewModel.requestCalendarPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableCalendarSearch()
+                            },
+                            reverse = reverse,
+                            selectedIndex = selectedCalendarIndex,
+                            onSelect = { selectedCalendarIndex = it },
+                            highlightedItem = bestMatch as? CalendarEvent,
+                            truncate = expandedCategory != SearchCategory.Calendar,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Calendar)
+                            }
+                        )
 
-                    CalculatorResults(
-                        calculator,
-                        reverse = reverse
-                    )
+                        ContactResults(
+                            contacts = contacts,
+                            missingPermission = missingContactsPermission,
+                            onPermissionRequest = {
+                                viewModel.requestContactsPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableContactsSearch()
+                            },
+                            reverse = reverse,
+                            selectedIndex = selectedContactIndex,
+                            onSelect = { selectedContactIndex = it },
+                            highlightedItem = bestMatch as? Contact,
+                            truncate = expandedCategory != SearchCategory.Contacts,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Contacts)
+                            },
+                        )
 
-                    CalendarResults(
-                        events = events,
-                        missingPermission = missingCalendarPermission,
-                        onPermissionRequest = {
-                            viewModel.requestCalendarPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableCalendarSearch()
-                        },
-                        reverse = reverse,
-                        selectedIndex = selectedCalendarIndex,
-                        onSelect = { selectedCalendarIndex = it },
-                        highlightedItem = bestMatch as? CalendarEvent,
-                        truncate = expandedCategory != SearchCategory.Calendar,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Calendar)
-                        }
-                    )
-
-                    ContactResults(
-                        contacts = contacts,
-                        missingPermission = missingContactsPermission,
-                        onPermissionRequest = {
-                            viewModel.requestContactsPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableContactsSearch()
-                        },
-                        reverse = reverse,
-                        selectedIndex = selectedContactIndex,
-                        onSelect = { selectedContactIndex = it },
-                        highlightedItem = bestMatch as? Contact,
-                        truncate = expandedCategory != SearchCategory.Contacts,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Contacts)
-                        },
-                    )
-
-                    LocationResults(
-                        locations = locations,
-                        missingPermission = missingLocationPermission,
-                        onPermissionRequest = {
-                            viewModel.requestLocationPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableLocationSearch()
-                        },
-                        reverse = reverse,
-                        selectedIndex = selectedLocationIndex,
-                        onSelect = { selectedLocationIndex = it },
-                        highlightedItem = bestMatch as? Location,
-                        truncate = expandedCategory != SearchCategory.Location,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Location)
-                        }
-                    )
-                    ArticleResults(
-                        articles = wikipedia,
-                        selectedIndex = selectedArticleIndex,
-                        onSelect = { selectedArticleIndex = it },
-                        highlightedItem = bestMatch as? Article,
-                        reverse = reverse,
-                    )
-                    WebsiteResults(
-                        websites = website,
-                        selectedIndex = selectedWebsiteIndex,
-                        onSelect = { selectedWebsiteIndex = it },
-                        highlightedItem = bestMatch as? Website,
-                        reverse = reverse,
-                    )
-                    FileResults(
-                        files = files,
-                        onPermissionRequest = {
-                            viewModel.requestFilesPermission(context as AppCompatActivity)
-                        },
-                        onPermissionRequestRejected = {
-                            viewModel.disableFilesSearch()
-                        },
-                        reverse = reverse,
-                        highlightedItem = bestMatch as? File,
-                        missingPermission = missingFilesPermission,
-                        selectedIndex = selectedFileIndex,
-                        onSelect = {
-                            selectedFileIndex = it
-                        },
-                        truncate = expandedCategory != SearchCategory.Files,
-                        onShowAll = {
-                            viewModel.expandCategory(SearchCategory.Files)
-                        }
-                    )
+                        LocationResults(
+                            locations = locations,
+                            missingPermission = missingLocationPermission,
+                            onPermissionRequest = {
+                                viewModel.requestLocationPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableLocationSearch()
+                            },
+                            reverse = reverse,
+                            selectedIndex = selectedLocationIndex,
+                            onSelect = { selectedLocationIndex = it },
+                            highlightedItem = bestMatch as? Location,
+                            truncate = expandedCategory != SearchCategory.Location,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Location)
+                            }
+                        )
+                        ArticleResults(
+                            articles = wikipedia,
+                            selectedIndex = selectedArticleIndex,
+                            onSelect = { selectedArticleIndex = it },
+                            highlightedItem = bestMatch as? Article,
+                            reverse = reverse,
+                        )
+                        WebsiteResults(
+                            websites = website,
+                            selectedIndex = selectedWebsiteIndex,
+                            onSelect = { selectedWebsiteIndex = it },
+                            highlightedItem = bestMatch as? Website,
+                            reverse = reverse,
+                        )
+                        FileResults(
+                            files = files,
+                            onPermissionRequest = {
+                                viewModel.requestFilesPermission(context as AppCompatActivity)
+                            },
+                            onPermissionRequestRejected = {
+                                viewModel.disableFilesSearch()
+                            },
+                            reverse = reverse,
+                            highlightedItem = bestMatch as? File,
+                            missingPermission = missingFilesPermission,
+                            selectedIndex = selectedFileIndex,
+                            onSelect = {
+                                selectedFileIndex = it
+                            },
+                            truncate = expandedCategory != SearchCategory.Files,
+                            onShowAll = {
+                                viewModel.expandCategory(SearchCategory.Files)
+                            }
+                        )
+                    }
                 }
             }
         }
-
     }
-
 
     if (showCategories && active) {
         openCategory?.let { category ->
@@ -493,7 +502,7 @@ fun SearchColumn(
                 AppCategoryDetailsSheet(category, categoryItems, onDismiss = { openCategory = null })
             }
         }
-        DismissableBottomSheet(
+        if (reorderCategories == null) DismissableBottomSheet(
             expanded = customizeCategories,
             onDismissRequest = { customizeCategories = false },
         ) {
@@ -511,7 +520,7 @@ fun SearchColumn(
             }
         }
         reorderCategories?.let { order ->
-            AppCategoryReorderSheet(
+            AppCategoryReorderDialog(
                 categories = order,
                 columns = categoryColumns,
                 onDismiss = { reorderCategories = null },

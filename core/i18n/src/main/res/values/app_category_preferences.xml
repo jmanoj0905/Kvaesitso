@@ -4,7 +4,7 @@
     <string name="app_category_columns">Columns</string>
     <string name="app_category_card_size">Card size</string>
     <string name="app_category_icon_size">Preview icon size</string>
-    <string name="app_category_preview_count">Preview icons</string>
+    <string name="apps_category_show_all">Show all apps in this category</string>
     <string name="app_category_show_labels">Show app labels</string>
     <string name="app_category_preview_sort">Preview order</string>
     <string name="app_category_sort_alphabetical">A–Z</string>

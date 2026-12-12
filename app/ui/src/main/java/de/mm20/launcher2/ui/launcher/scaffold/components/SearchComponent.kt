@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -49,8 +50,12 @@ internal class SearchComponent(
     ) {
         val searchVM = viewModel<SearchVM>()
         val lazyListState = rememberLazyListState()
+        val alphabeticalState = rememberLazyListState()
+        val browsePager = rememberPagerState { 2 }
         val allAppsEnabled by searchVM.allAppsEnabled.collectAsState(false)
-        val reverseSearch = reverse && (!searchVM.isSearchEmpty.value || !allAppsEnabled)
+        val browsing = searchVM.isSearchEmpty.value && allAppsEnabled
+        val reverseSearch = reverse && !browsing
+        val visibleList = if (browsing && browsePager.currentPage == 1) alphabeticalState else lazyListState
 
         SideEffect {
             reverseScrolling = reverseSearch
@@ -60,6 +65,7 @@ internal class SearchComponent(
             if (!isActive) {
                 searchVM.reset()
                 lazyListState.requestScrollToItem(0, 0)
+                alphabeticalState.requestScrollToItem(0, 0)
             }
         }
 
@@ -68,11 +74,11 @@ internal class SearchComponent(
             lazyListState.requestScrollToItem(0, 0)
         }
 
-        SideEffect(lazyListState.canScrollForward, lazyListState.canScrollBackward, reverseSearch) {
+        SideEffect(visibleList, visibleList.canScrollForward, visibleList.canScrollBackward, reverseSearch) {
             isAtBottom.value =
-                !lazyListState.canScrollForward && !reverseSearch || !lazyListState.canScrollBackward && reverseSearch
+                !visibleList.canScrollForward && !reverseSearch || !visibleList.canScrollBackward && reverseSearch
             isAtTop.value =
-                !lazyListState.canScrollForward && reverseSearch || !lazyListState.canScrollBackward && !reverseSearch
+                !visibleList.canScrollForward && reverseSearch || !visibleList.canScrollBackward && !reverseSearch
         }
 
         SideEffect(searchVM.isSearchEmpty.value) {
@@ -87,11 +93,11 @@ internal class SearchComponent(
                     available: Offset,
                     source: NestedScrollSource,
                 ): Offset {
-                    searchVM.bestMatch.value = null
-                    state.isSearchBarFocused = false
-                    state.onComponentScroll(
-                        if (reverseSearch) consumed.y else -consumed.y,
-                    )
+                    if (consumed.y != 0f) {
+                        searchVM.bestMatch.value = null
+                        state.isSearchBarFocused = false
+                        state.onComponentScroll(if (reverseSearch) consumed.y else -consumed.y)
+                    }
                     return super.onPostScroll(consumed, available, source)
                 }
             }
@@ -109,6 +115,8 @@ internal class SearchComponent(
                     .fillMaxHeight(),
                 paddingValues = insets,
                 state = lazyListState,
+                alphabeticalState = alphabeticalState,
+                browsePager = browsePager,
                 reverse = reverseSearch,
                 userScrollEnabled = !state.isDragged,
                 active = isActive,

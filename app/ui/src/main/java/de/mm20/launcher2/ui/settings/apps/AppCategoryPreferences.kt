@@ -9,7 +9,6 @@ import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.preferences.ListPreference
 import de.mm20.launcher2.ui.component.preferences.Preference
 import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
-import de.mm20.launcher2.ui.component.preferences.SliderPreference
 import de.mm20.launcher2.ui.component.preferences.SwitchPreference
 
 @Composable
@@ -21,8 +20,8 @@ fun AppCategoryPreferences(
     PreferenceCategory(title = stringResource(R.string.app_category_preferences_title)) {
         ListPreference(
             title = stringResource(R.string.app_category_columns),
-            items = (1..3).map { it.toString() to it },
-            value = settings.columns.coerceIn(1, 3),
+            items = (1..2).map { it.toString() to it },
+            value = settings.columns.coerceIn(1, 2),
             onValueChanged = { value -> onChange { it.copy(columns = value) } },
         )
         ListPreference(
@@ -34,11 +33,6 @@ fun AppCategoryPreferences(
             title = stringResource(R.string.app_category_icon_size),
             items = displaySizes(), value = settings.iconSize,
             onValueChanged = { value -> onChange { it.copy(iconSize = value) } },
-        )
-        SliderPreference(
-            title = stringResource(R.string.app_category_preview_count), value = settings.previewCount.coerceIn(2, 8),
-            min = 2, max = 8, step = 1,
-            onValueChanged = { value -> onChange { it.copy(previewCount = value) } },
         )
         SwitchPreference(
             title = stringResource(R.string.app_category_show_labels), value = settings.showLabels,

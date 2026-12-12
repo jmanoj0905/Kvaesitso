@@ -7,14 +7,12 @@ data class AppCategorySettings(
     val columns: Int = 2,
     val cardSize: CategoryDisplaySize = CategoryDisplaySize.MEDIUM,
     val iconSize: CategoryDisplaySize = CategoryDisplaySize.MEDIUM,
-    val previewCount: Int = 4,
     val showLabels: Boolean = true,
     val sort: CategoryPreviewSort = CategoryPreviewSort.ALPHABETICAL,
     val order: List<String> = emptyList(),
 ) {
     internal fun sanitized() = copy(
-        columns = columns.coerceIn(1, 3),
-        previewCount = previewCount.coerceIn(2, 8),
+        columns = columns.coerceIn(1, 2),
         order = order.filter(String::isNotBlank).distinct(),
     )
 }

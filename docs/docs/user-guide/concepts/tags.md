@@ -1,8 +1,8 @@
 # Tags
 
-Kvaesitso groups apps automatically in the **Categories** tab, below Favorites. Tap a preview icon to launch the app, or tap the category card to open a sheet with all its apps. Tap **A–Z** or swipe across the app area to open the alphabetical view. Apps with no known category appear under **Other**.
+Kvaesitso groups apps automatically in the **Categories** tab, below Favorites. Tap a preview icon to launch the app. Tap the category card or its overflow button to open a sheet with all its apps. Square cards show up to four apps. Categories with more than four apps show three apps and an overflow button. Tap **A–Z** or swipe across the app area to open the alphabetical view. Apps with no known category appear under **Other**.
 
-Open **Customize categories** on the Categories tab or go to **Settings → Search → Apps** to change the card columns and size, preview icon size and count, app labels, or preview order. Choose **Reorder categories**, touch and hold a card, then drag it and tap **Done**. Choose **Reset order** to return to the default arrangement.
+Open **Customize categories** on the Categories tab or go to **Settings → Search → Apps** to change the card columns and size, preview icon size, app labels, or preview order. Choose **Reorder categories**, touch and hold a card, then drag it and tap **Done**. Choose **Reset order** to return to the default arrangement.
 
 If the build uses a shared category catalog, Kvaesitso downloads the same catalog for every device and matches apps on the phone. Cached categories and Android’s category data are available offline. Existing manual app tags still work as app search keywords.
 

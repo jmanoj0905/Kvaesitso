@@ -12,7 +12,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.applications.AppCategory
-import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryReorderSheet
+import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryReorderDialog
 import de.mm20.launcher2.ui.launcher.search.apps.orderedAppCategories
 import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
@@ -92,7 +92,7 @@ fun AppSearchSettingsScreen() {
     }
     val settings = appCategories
     if (showCategoryReorder && settings != null) {
-        AppCategoryReorderSheet(
+        AppCategoryReorderDialog(
             categories = remember(settings.order) { orderedAppCategories(settings.order) },
             columns = settings.columns,
             onDismiss = { showCategoryReorder = false },
