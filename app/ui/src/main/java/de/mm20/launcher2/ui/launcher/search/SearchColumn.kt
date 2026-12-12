@@ -5,9 +5,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
@@ -55,6 +51,7 @@ import de.mm20.launcher2.search.Website
 import de.mm20.launcher2.searchable.SavableSearchableRepository
 import de.mm20.launcher2.ui.component.DismissableBottomSheet
 import de.mm20.launcher2.ui.component.LauncherCard
+import de.mm20.launcher2.ui.launcher.search.apps.AppBrowser
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryCardData
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryCards
 import de.mm20.launcher2.ui.launcher.search.apps.AppCategoryDetailsSheet
@@ -93,6 +90,7 @@ fun SearchColumn(
     state: LazyListState,
     alphabeticalState: LazyListState,
     browsePager: PagerState,
+    onBrowserScroll: (Int) -> Unit,
     reverse: Boolean = false,
     userScrollEnabled: Boolean = true,
     active: Boolean = true,
@@ -286,7 +284,7 @@ fun SearchColumn(
                 )
             }
         } else {
-            val favoritesContent: LazyListScope.(Boolean) -> Unit = { reversed ->
+            val favoritesContent: @Composable (Boolean) -> Unit = { reversed ->
                 if (!hideFavs && favoritesEnabled) {
                     SearchFavorites(
                         favorites = favorites,
@@ -299,8 +297,6 @@ fun SearchColumn(
                         compactTags = compactTags,
                         editButton = favoritesEditButton,
                     )
-                } else {
-                    item(key = "favorites") {}
                 }
             }
             val appsContent: LazyListScope.(List<Application>) -> Unit = { results ->
@@ -315,32 +311,29 @@ fun SearchColumn(
                 )
             }
             if (browseAllApps) {
-                BoxWithConstraints(Modifier.fillMaxSize().padding(paddingValues)) {
-                    // Keep room for the pager even with many favorites or a visible keyboard.
-                    val maxHeaderHeight = maxHeight / 2
-                    Column(Modifier.fillMaxSize()) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = maxHeaderHeight),
-                            userScrollEnabled = userScrollEnabled,
-                        ) {
-                            favoritesContent(false)
-                            if (visibleProfiles.size > 1) {
-                                item(key = "apps-profile-controls") {
-                                    AppProfileControls(
-                                        profiles = visibleProfiles,
-                                        selectedProfile = selectedProfile,
-                                        isProfileLocked = isSelectedProfileLocked,
-                                        showList = showList,
-                                        showProfileLockControls = hasProfilesPermission,
-                                        onProfileSelected = { profile ->
-                                            selectedAppProfileType = profile.type
-                                            selectedAppIndex = -1
-                                            onHideKeyboard()
-                                        },
-                                        onProfileLockChange = viewModel::setProfileLock,
-                                    )
-                                }
-                            }
+                AppBrowser(
+                    pager = browsePager,
+                    onHeaderScroll = onBrowserScroll,
+                    categoriesState = state,
+                    alphabeticalState = alphabeticalState,
+                    padding = paddingValues,
+                    userScrollEnabled = userScrollEnabled,
+                    header = {
+                        favoritesContent(false)
+                        if (visibleProfiles.size > 1) {
+                            AppProfileControls(
+                                profiles = visibleProfiles,
+                                selectedProfile = selectedProfile,
+                                isProfileLocked = isSelectedProfileLocked,
+                                showList = showList,
+                                showProfileLockControls = hasProfilesPermission,
+                                onProfileSelected = { profile ->
+                                    selectedAppProfileType = profile.type
+                                    selectedAppIndex = -1
+                                    onHideKeyboard()
+                                },
+                                onProfileLockChange = viewModel::setProfileLock,
+                            )
                         }
                         BrowseTabs(
                             categorized = showCategories,
@@ -350,33 +343,20 @@ fun SearchColumn(
                                 onHideKeyboard()
                             },
                         )
-                        HorizontalPager(
-                            state = browsePager,
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            userScrollEnabled = userScrollEnabled,
-                        ) { page ->
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                state = if (page == 0) state else alphabeticalState,
-                                userScrollEnabled = userScrollEnabled,
-                            ) {
-                                if (page == 0) {
-                                    AppCategoryCards(
-                                        cards = cards,
-                                        settings = categorySettings,
-                                        columns = categoryColumns,
-                                        onOpenCategory = { category ->
-                                            openCategory = category
-                                            onHideKeyboard()
-                                        },
-                                    )
-                                } else {
-                                    appsContent(alphabeticalApps)
-                                }
-                            }
-                        }
-                    }
-                }
+                    },
+                    categories = {
+                        AppCategoryCards(
+                            cards = cards,
+                            settings = categorySettings,
+                            columns = categoryColumns,
+                            onOpenCategory = { category ->
+                                openCategory = category
+                                onHideKeyboard()
+                            },
+                        )
+                    },
+                    alphabetical = { appsContent(alphabeticalApps) },
+                )
             } else {
                 LazyColumn(
                     state = state,
@@ -384,7 +364,7 @@ fun SearchColumn(
                     contentPadding = paddingValues,
                     reverseLayout = reverse,
                 ) {
-                    favoritesContent(reverse)
+                    item(key = "favorites") { favoritesContent(reverse) }
                     if (!isSearchEmpty) {
                         appsContent(shownApps)
 

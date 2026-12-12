@@ -38,6 +38,10 @@ internal class SearchComponent(
     final override var reverseScrolling: Boolean by mutableStateOf(reverse)
         private set
 
+    // Null outside the app browser, where the usual floating search bar takes over.
+    var browserScrollOffset by mutableStateOf<Int?>(null)
+        private set
+
     override val hasIme: Boolean = true
 
     override var isSticky: Boolean by mutableStateOf(false)
@@ -55,10 +59,11 @@ internal class SearchComponent(
         val allAppsEnabled by searchVM.allAppsEnabled.collectAsState(false)
         val browsing = searchVM.isSearchEmpty.value && allAppsEnabled
         val reverseSearch = reverse && !browsing
-        val visibleList = if (browsing && browsePager.currentPage == 1) alphabeticalState else lazyListState
+        val visibleList = if (browsing && browsePager.settledPage == 1) alphabeticalState else lazyListState
 
         SideEffect {
             reverseScrolling = reverseSearch
+            if (!browsing) browserScrollOffset = null
         }
 
         SideEffect(isActive) {
@@ -117,6 +122,7 @@ internal class SearchComponent(
                 state = lazyListState,
                 alphabeticalState = alphabeticalState,
                 browsePager = browsePager,
+                onBrowserScroll = { browserScrollOffset = it },
                 reverse = reverseSearch,
                 userScrollEnabled = !state.isDragged,
                 active = isActive,
