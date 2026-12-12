@@ -226,10 +226,9 @@ data class LauncherSettingsData internal constructor(
      */
     val localeCurrencies: List<String> = emptyList(),
 
-    val feedProviderPackage: String? = null
-
-
-    ) {
+    val feedProviderPackage: String? = null,
+    val rssFeeds: List<String> = emptyList(),
+) {
     constructor(
         context: Context,
     ) : this(
@@ -418,6 +417,10 @@ sealed interface GestureAction {
     @Serializable
     @SerialName("feed")
     data object Feed : GestureAction
+
+    @Serializable
+    @SerialName("rss")
+    data object Rss : GestureAction
 
     @Serializable
     @SerialName("launcher_settings")
